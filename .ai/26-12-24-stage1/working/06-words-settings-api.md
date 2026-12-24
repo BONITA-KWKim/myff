@@ -13,3 +13,8 @@
 - `GET /export`: `Base.metadata.sorted_tables`를 돌며 내 줄 전부를 `{테이블 이름: [줄, …]}`로
 
 ## 기록
+
+- 완료: `GET/POST /words`, `POST /words/import`, `GET/PATCH /settings`, `GET /export` 구현.
+- 결정: 가져오기는 `insert … on conflict do nothing returning id`(SQLAlchemy가 1000줄씩 나눠 보내 매개변수 한도 문제 없음). `text`와 `top_n`이 둘 다 오면 `text`만 쓴다.
+- 확인: test_words·test_settings 11개 통과, ruff format/check 통과. 언어를 바꿨다 돌아와도 단어·목소리 유지, 내보내기에 다른 사용자 줄 없음.
+- 남은 일: 없음.

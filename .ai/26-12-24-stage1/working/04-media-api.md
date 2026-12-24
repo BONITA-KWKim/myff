@@ -23,3 +23,10 @@
 Google 클라이언트와 Pexels(httpx `MockTransport` 또는 monkeypatch)는 가짜로. 캐시 재사용, 실패해도 예외 없음, 월 한도, 회전 보정, EXIF 제거, 작은 이미지 유지, HEIC, 이미지가 아닌 파일, 20MB 초과
 
 ## 기록
+
+- 완료(04). 고칠 파일 5개 작성, `TEST_DB=myff_test_04` 23개 통과, ruff format/check 통과. 외부 서비스는 부르지 않아 실제 TTS·Pexels 확인은 남음.
+- `attach_audio`는 켜져 있으면 먼저 `db.commit()`을 한다(실패 시 rollback이 호출자의 변경을 버리지 않도록). 음성 하나마다 커밋.
+- 월 사용량은 UTC 달 기준. 같은 `cache_key` 재사용은 한도와 상관없이 된다.
+- 픽셀 수는 JPEG `draft` 뒤 크기가 `Image.MAX_IMAGE_PIXELS`(약 8,900만)를 넘으면 거절.
+- 색 프로파일(ICC)도 지운다. P3 사진 색이 옅어 보이면 sRGB 변환 추가(`shortcut` 주석).
+- Pexels `locale` 목록은 공식 API 문서로 확인. `en-GB`, `es-US`는 목록에 없어 붙이지 않는다.

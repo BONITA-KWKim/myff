@@ -29,8 +29,18 @@ function Layout() {
 
   if (session === undefined) return null;
   if (session === null) return <Login />;
-  if (settings.isPending) return <p className="p-5">불러오는 중…</p>;
-  if (settings.isError) return <p className="p-5">{settings.error.message}</p>;
+  // 이미 불러온 뒤에는 다시 부르기가 실패해도 보던 화면을 그대로 둔다.
+  if (!settings.data) {
+    if (settings.isFetching || !settings.error) return <p className="p-5">불러오는 중…</p>;
+    return (
+      <div className="flex flex-col items-start gap-3 p-5">
+        <p role="alert">{settings.error.message}</p>
+        <button type="button" className="btn" onClick={() => settings.refetch()}>
+          다시 불러오기
+        </button>
+      </div>
+    );
+  }
   if (!settings.data.language_code && pathname !== "/settings") {
     return <Navigate to="/settings" replace />;
   }

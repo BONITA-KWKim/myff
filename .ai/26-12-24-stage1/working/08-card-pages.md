@@ -17,3 +17,8 @@
 - 저장(`PATCH`)은 바뀐 칸만 보낸다. 이미지를 빼면 `image_media_id: null`. 끝나면 이전 화면으로. `["today"]`, `["cards"]` 무효화
 
 ## 기록
+
+- 완료: `CardNew.tsx`, `CardEdit.tsx`, `components/ImagePicker.tsx`
+- 결정: 저장 뒤에는 입력칸을 `key`로 통째로 비움. 직접 쓸 수 있게 칸은 처음부터 보임. 단어·검색어 칸의 Enter는 초안·검색. 이미지 저장 중에는 카드 저장을 막음(`IMAGE_SAVE_KEY`). 고치기 조회는 `gcTime: 0`
+- 확인: `npx tsc --noEmit` 통과. 빌드·Playwright·브라우저 확인(390px 포함)은 안 함
+- 남은 일(공통 코드, 고치지 않음): `CardUpdate.back`이 100자 제한이라 긴 빈칸 완성 문장은 고칠 수 없음 / `CardCreate`·`CardUpdate`는 빈칸의 `____`를 서버에서 확인하지 않음(화면에서만 확인) / 422 문구에 `Value error, `가 붙어 보임

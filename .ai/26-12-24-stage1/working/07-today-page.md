@@ -12,3 +12,9 @@
 - 끝 화면: 끝났다는 말, `rework_count > 0`이면 `GET /cards?status=rework`로 "고칠 카드" 목록(`/cards/{id}` 링크), 새 카드를 만들 링크
 
 ## 기록
+
+- 구현 완료: `study.ts`(`nextQueue`), `study.test.ts`, `components/ReviewCard.tsx`, `pages/Today.tsx`
+- 결정: 학습 줄은 `Today`의 상태로 따로 둔다. 화면을 벗어나면 줄은 버리고 `["today"]`를 새로 받는다(답은 서버에 남음).
+- 결정: 버튼 줄은 메뉴 바로 위(컴퓨터는 화면 아래)에 고정. 보내기 실패 때는 그 자리에 `다시 보내기`만 둬서 새 `id`가 생기지 않게 한다. 자동 재시도 2번.
+- 확인: `npx tsc --noEmit` 통과, `vitest run src/study.test.ts` 3개 통과. 빌드·브라우저·실제 API 확인은 안 함.
+- 남은 일: 실제 API로 390px 화면 확인. `text-right`는 Tailwind에서 색과 오른쪽 정렬을 함께 적용함(지금 버튼에서는 티가 안 남).

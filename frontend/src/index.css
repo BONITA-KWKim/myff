@@ -9,7 +9,7 @@
   --color-line: #c5ced5;
   --color-accent: #0f5c73;
   --color-on-accent: #ffffff;
-  --color-right: #1c6b43;
+  --color-correct: #1c6b43;
   --color-wrong: #a93226;
 }
 
@@ -22,7 +22,7 @@
     --color-line: #36444f;
     --color-accent: #7cc4da;
     --color-on-accent: #0c1a20;
-    --color-right: #7fcf9f;
+    --color-correct: #7fcf9f;
     --color-wrong: #f0988d;
   }
 }

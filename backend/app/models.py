@@ -1,0 +1,121 @@
+from datetime import date, datetime
+from uuid import UUID, uuid4
+
+from sqlalchemy import DateTime, ForeignKey, MetaData, UniqueConstraint, func
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+# Supabase가 외부에 공개하지 않는 스키마. 브라우저에 공개된 키로는 접근할 수 없다.
+SCHEMA = "app"
+
+
+class Base(DeclarativeBase):
+    metadata = MetaData(
+        schema=SCHEMA,
+        naming_convention={
+            "ix": "ix_%(table_name)s_%(column_0_name)s",
+            "uq": "uq_%(table_name)s_%(column_0_N_name)s",
+            "fk": "fk_%(table_name)s_%(column_0_name)s",
+            "pk": "pk_%(table_name)s",
+        },
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Course(Base):
+    __tablename__ = "courses"
+    __table_args__ = (UniqueConstraint("user_id", "language_code"),)
+
+    language_code: Mapped[str]  # 예: es-ES
+    tts_voice: Mapped[str] = mapped_column(default="Kore")  # Chirp 3 HD 목소리 이름
+
+
+class Profile(Base):
+    __tablename__ = "profiles"
+    __table_args__ = (UniqueConstraint("user_id"),)
+
+    course_id: Mapped[UUID | None] = mapped_column(ForeignKey(Course.id))  # 지금 배우는 언어
+    timezone: Mapped[str] = mapped_column(default="Asia/Seoul")
+    daily_new_limit: Mapped[int] = mapped_column(default=10)
+    daily_review_limit: Mapped[int] = mapped_column(default=100)
+    day_start_hour: Mapped[int] = mapped_column(default=4)
+
+    course: Mapped[Course | None] = relationship()
+
+
+class Word(Base):
+    __tablename__ = "words"
+    __table_args__ = (UniqueConstraint("course_id", "lemma"),)
+
+    course_id: Mapped[UUID] = mapped_column(ForeignKey(Course.id))
+    lemma: Mapped[str]
+    status: Mapped[str] = mapped_column(default="candidate")  # candidate·learning·graduated
+    source: Mapped[str]  # manual·text·frequency
+    freq_rank: Mapped[int | None]
+
+    course: Mapped[Course] = relationship()
+    senses: Mapped[list[Sense]] = relationship(back_populates="word")
+
+
+class Sense(Base):
+    __tablename__ = "senses"
+
+    word_id: Mapped[UUID] = mapped_column(ForeignKey(Word.id), index=True)
+    part_of_speech: Mapped[str] = mapped_column(default="")
+    definition_target: Mapped[str]
+    meaning_ko: Mapped[str]
+    domain: Mapped[str | None]  # 비어 있으면 일반 뜻
+
+    word: Mapped[Word] = relationship(back_populates="senses", lazy="selectin")
+    cards: Mapped[list[Card]] = relationship(back_populates="sense")
+
+
+class Media(Base):
+    __tablename__ = "media"
+    __table_args__ = (UniqueConstraint("user_id", "cache_key"),)
+
+    kind: Mapped[str]  # audio·image
+    storage_path: Mapped[str | None]  # 우리 저장소에 있는 파일
+    source_url: Mapped[str | None]  # 주소만 저장하는 Pexels 이미지
+    attribution: Mapped[str | None]
+    cache_key: Mapped[str | None]
+    char_count: Mapped[int] = mapped_column(default=0)
+
+
+class Card(Base):
+    __tablename__ = "cards"
+
+    sense_id: Mapped[UUID] = mapped_column(ForeignKey(Sense.id), index=True)
+    type: Mapped[str]  # picture·listening·cloze
+    front: Mapped[str] = mapped_column(default="")
+    back: Mapped[str]
+    personal_note: Mapped[str] = mapped_column(default="")
+    image_media_id: Mapped[UUID | None] = mapped_column(ForeignKey(Media.id))
+    word_audio_id: Mapped[UUID | None] = mapped_column(ForeignKey(Media.id))
+    sentence_audio_id: Mapped[UUID | None] = mapped_column(ForeignKey(Media.id))
+    status: Mapped[str] = mapped_column(default="new")  # new·active·graduated·rework
+    level: Mapped[int] = mapped_column(default=1)
+    due_on: Mapped[date | None]
+    lapses: Mapped[int] = mapped_column(default=0)
+
+    sense: Mapped[Sense] = relationship(back_populates="cards", lazy="selectin")
+    image: Mapped[Media | None] = relationship(foreign_keys=image_media_id, lazy="selectin")
+    word_audio: Mapped[Media | None] = relationship(foreign_keys=word_audio_id, lazy="selectin")
+    sentence_audio: Mapped[Media | None] = relationship(
+        foreign_keys=sentence_audio_id, lazy="selectin"
+    )
+
+
+class ReviewLog(Base):
+    """수정하지 않는 기록. id는 브라우저가 만들어 보내 중복 기록을 막는다."""
+
+    __tablename__ = "review_logs"
+
+    card_id: Mapped[UUID] = mapped_column(ForeignKey(Card.id), index=True)
+    answered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    correct: Mapped[bool]
+    used_korean: Mapped[bool]
+    level_before: Mapped[int]
+    level_after: Mapped[int]

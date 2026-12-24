@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --color-paper: #e9edf0; /* 바탕 */
+  --color-sheet: #ffffff; /* 카드·입력칸 */
+  --color-ink: #16212b;
+  --color-muted: #55636f;
+  --color-line: #c5ced5;
+  --color-accent: #0f5c73;
+  --color-on-accent: #ffffff;
+  --color-correct: #1c6b43;
+  --color-wrong: #a93226;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-paper: #10171d;
+    --color-sheet: #1b252d;
+    --color-ink: #e8eef2;
+    --color-muted: #9fadb8;
+    --color-line: #36444f;
+    --color-accent: #7cc4da;
+    --color-on-accent: #0c1a20;
+    --color-correct: #7fcf9f;
+    --color-wrong: #f0988d;
+  }
+}
+
+@layer base {
+  body {
+    @apply bg-paper font-sans text-ink antialiased;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+}
+
+@utility btn {
+  @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md border border-line bg-sheet px-4 font-medium disabled:cursor-default disabled:opacity-50;
+}
+
+@utility btn-primary {
+  @apply border-accent bg-accent text-on-accent;
+}
+
+@utility field {
+  @apply w-full rounded-md border border-line bg-sheet px-3 py-2.5 text-base;
+}
+
+@utility sheet {
+  @apply rounded-lg border border-line bg-sheet p-5;
+}

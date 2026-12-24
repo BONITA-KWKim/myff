@@ -1,0 +1,18 @@
+.env
+.DS_Store
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# 화면
+node_modules/
+dist/
+test-results/
+playwright-report/
+
+# Supabase 로컬
+supabase/.temp/
+supabase/.branches/

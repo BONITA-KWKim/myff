@@ -1,0 +1,78 @@
+import logging
+from datetime import UTC, datetime
+from functools import lru_cache
+from hashlib import sha256
+from uuid import uuid4
+
+from google.cloud import texttospeech
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core.config import settings
+from app.models import Card, Media
+from app.services import storage
+
+# 무료 한도를 넘으면 자동 과금되므로 그 전에 멈춘다.
+MONTHLY_CHARS = 900_000
+
+log = logging.getLogger(__name__)
+
+
+@lru_cache
+def _client() -> texttospeech.TextToSpeechClient:
+    return texttospeech.TextToSpeechClient()
+
+
+def _synthesize(text: str, language_code: str, voice: str) -> bytes:
+    return (
+        _client()
+        .synthesize_speech(
+            input=texttospeech.SynthesisInput(text=text),
+            voice=texttospeech.VoiceSelectionParams(language_code=language_code, name=voice),
+            audio_config=texttospeech.AudioConfig(audio_encoding=texttospeech.AudioEncoding.MP3),
+            timeout=10,
+        )
+        .audio_content
+    )
+
+
+def _media(db: Session, card: Card, text: str) -> Media | None:
+    course = card.sense.word.course
+    voice = f"{course.language_code}-Chirp3-HD-{course.tts_voice}"
+    key = sha256(f"{course.language_code}|{course.tts_voice}|{text}".encode()).hexdigest()
+    mine = Media.user_id == card.user_id
+    if media := db.scalar(select(Media).where(mine, Media.cache_key == key)):
+        return media
+    month = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    used = db.scalar(select(func.sum(Media.char_count)).where(mine, Media.created_at >= month))
+    if (used or 0) + len(text) > MONTHLY_CHARS:
+        log.warning("이번 달 TTS 한도에 이르러 음성을 만들지 않습니다.")
+        return None
+    path = f"audio/{uuid4()}.mp3"
+    storage.save(path, _synthesize(text, course.language_code, voice), "audio/mpeg")
+    media = Media(
+        user_id=card.user_id, kind="audio", storage_path=path, cache_key=key, char_count=len(text)
+    )
+    db.add(media)
+    return media
+
+
+def attach_audio(db: Session, card: Card) -> None:
+    """비어 있는 음성만 채우고 저장한다. 실패해도 예외를 내지 않고 비워 둔다."""
+    if not settings.tts_enabled:
+        return
+    # 실패해서 되돌려도 호출한 쪽의 변경은 남도록 먼저 저장한다.
+    db.commit()
+    texts = {"word_audio": card.sense.word.lemma if card.type == "cloze" else card.back}
+    if card.type == "cloze":
+        texts["sentence_audio"] = card.back
+    for name, text in texts.items():
+        if getattr(card, name):
+            continue
+        try:
+            if media := _media(db, card, text):
+                setattr(card, name, media)
+                db.commit()
+        except Exception:
+            db.rollback()
+            log.exception("음성을 만들지 못했습니다.")

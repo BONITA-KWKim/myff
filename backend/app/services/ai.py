@@ -1,0 +1,66 @@
+"""Gemini를 부르는 코드는 이 파일에만 둔다."""
+
+import logging
+
+from google import genai
+from google.genai import types
+from pydantic import ValidationError
+
+from app.core.config import settings
+from app.schemas import CardDraft
+
+TIMEOUT_MS = 30_000
+PROMPT = """You write flashcard drafts for a learner of the language "{language}".
+Word: {word}
+
+Give at most 3 senses of the word, most common first. For each sense:
+- part_of_speech: the part of speech
+- definition_target: a simple explanation in {language}, without using the word itself
+- meaning_ko: a short meaning in Korean
+- cloze_back: an everyday example sentence in {language} using the word
+- cloze_front: the same sentence with the word replaced by ____
+- image_query: a concrete image search query in {language}
+"""
+
+log = logging.getLogger(__name__)
+
+
+class AiError(Exception):
+    pass
+
+
+def draft_senses(word: str, language_code: str) -> CardDraft:
+    config = types.GenerateContentConfig(
+        response_mime_type="application/json",
+        response_json_schema=CardDraft.model_json_schema(),
+    )
+    with genai.Client(
+        api_key=settings.gemini_api_key, http_options=types.HttpOptions(timeout=TIMEOUT_MS)
+    ) as client:
+        # 형식이 틀린 답은 한 번만 다시 요청한다.
+        for _ in range(2):
+            try:
+                response = client.models.generate_content(
+                    model=settings.gemini_model,
+                    contents=PROMPT.format(word=word, language=language_code),
+                    config=config,
+                )
+            # SDK가 httpx2·httpx 예외를 감싸지 않고 그대로 던져서 넓게 잡는다.
+            except Exception as e:
+                log.warning("Gemini 호출 실패: %r", e)
+                raise AiError("Gemini 호출에 실패했습니다.") from e
+            usage = response.usage_metadata
+            if usage:
+                # 생각 토큰도 출력 요금이라 함께 남긴다.
+                log.info(
+                    "Gemini 토큰: 입력 %s, 출력 %s, 생각 %s, 합계 %s",
+                    usage.prompt_token_count,
+                    usage.candidates_token_count,
+                    usage.thoughts_token_count,
+                    usage.total_token_count,
+                )
+            try:
+                return CardDraft.model_validate_json(response.text or "")
+            except ValidationError as e:
+                log.warning("Gemini 응답 형식 오류: %s", e)
+    raise AiError("Gemini 응답 형식이 올바르지 않습니다.")

@@ -23,6 +23,7 @@ LanguageCode = Literal[
 Voice = Literal["Aoede", "Charon", "Fenrir", "Kore", "Leda", "Orus", "Puck", "Zephyr"]
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
+Line = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 Term = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
 
@@ -75,7 +76,7 @@ class DraftIn(BaseModel):
 
 def _has_blank(text: str) -> str:
     if "____" not in text:
-        raise ValueError("빈칸(____)이 없습니다.")
+        raise ValueError("빈칸 문장에 빈칸(____)을 넣어 주세요.")
     return text
 
 
@@ -105,8 +106,10 @@ class CardCreate(BaseModel):
 
     @model_validator(mode="after")
     def check_front(self):
-        if "cloze" in self.types and not (self.cloze_front and self.cloze_back):
-            raise ValueError("빈칸 카드에는 빈칸 문장과 완성 문장이 필요합니다.")
+        if "cloze" in self.types:
+            _has_blank(self.cloze_front)
+            if not self.cloze_back:
+                raise ValueError("빈칸 카드에는 완성 문장이 필요합니다.")
         if "picture" in self.types and not (self.image_media_id or self.definition_target):
             raise ValueError("그림 카드에는 이미지나 설명이 필요합니다.")
         return self
@@ -116,7 +119,7 @@ class CardUpdate(BaseModel):
     """보낸 항목만 고친다. 설명과 한국어 뜻은 같은 뜻의 카드가 함께 쓴다."""
 
     front: Text | None = None
-    back: Term | None = None
+    back: Line | None = None
     personal_note: Text | None = None
     image_media_id: UUID | None = None
     definition_target: Text | None = None

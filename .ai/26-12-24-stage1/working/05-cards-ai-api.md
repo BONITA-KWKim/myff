@@ -23,3 +23,8 @@
 `services/tts.py`는 04 작업이 채우는 중이다. 테스트에서는 `tts.attach_audio`를 가짜로 바꾼다.
 
 ## 기록
+
+- 상태: 구현 끝. `TEST_DB=myff_test_05` 16개 통과, ruff format/check 통과
+- 확인(google-genai 3.12.0): `HttpOptions.timeout`은 ms. `retry_options`가 없으면 SDK는 재시도하지 않는다. 동기 클라이언트가 `httpx2`라 네트워크 예외가 그대로 올라와서 `Exception`으로 잡아 `AiError`로 바꾼다
+- 결정: 생각 토큰도 로그에 남긴다. PATCH의 null은 `image_media_id`만 반영. rework 복귀는 고친 항목이 있을 때만. 같은 요청에서 만든 카드는 `created_at`이 같아 id로 순서를 고정한다(types 순서는 아님)
+- 남은 일: 실제 Gemini 호출 확인(모델 이름 `gemini-helium`, 스키마 수용 여부)

@@ -40,7 +40,7 @@
 **화면 `frontend/src`**
 - `api/client.ts`: `api<T>(path, {method, body})`, `Schemas["CardOut"]` 같은 타입. 오류는 `error.message`를 그대로 보여 준다.
 - `components/AudioButton.tsx`: `<AudioButton url label />`, `play(url, rate?)`
-- 스타일은 Tailwind와 `index.css`의 `btn`, `btn-primary`, `field`, `sheet`, 색 `ink·muted·line·accent·right·wrong`만 쓴다. 어두운 화면은 색 변수가 알아서 바뀐다.
+- 스타일은 Tailwind와 `index.css`의 `btn`, `btn-primary`, `field`, `sheet`, 색 `ink·muted·line·accent·correct·wrong`만 쓴다. 어두운 화면은 색 변수가 알아서 바뀐다.
 - 화면 틀(`App.tsx`)이 여백과 메뉴를 준다. 페이지는 `<h1 className="text-2xl font-bold">`부터 시작한다.
 - react-query 키: `["settings"]`, `["today"]`, `["words", …]`, `["cards", …]`
 - 휴대폰(폭 390px)이 먼저다. 누르는 곳은 높이 44px 이상(`btn`이 이미 그렇다). 입력칸에는 `label`을 붙인다.

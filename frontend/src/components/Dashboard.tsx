@@ -1,9 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api, type Schemas } from "../api/client";
+import { sidesName } from "../sides";
 import { INTERVALS } from "../study";
-
-const TYPE_NAME = { picture: "그림", listening: "듣기", cloze: "빈칸 문장" } as const;
 
 const ACTION =
   "inline-flex h-14 w-full cursor-pointer items-center justify-center rounded-[10px] bg-mist px-7 text-lg font-bold text-ink sm:w-auto";
@@ -259,7 +258,7 @@ function Rework({ count }: { count: number }) {
         {rework.data?.map((card) => (
           <li key={card.id}>
             <Link to={`/cards/${card.id}`} className="btn w-full">
-              {card.word} · {TYPE_NAME[card.type]}
+              {card.word} · {sidesName({ front: card.front_parts, back: card.back_parts })}
             </Link>
           </li>
         ))}

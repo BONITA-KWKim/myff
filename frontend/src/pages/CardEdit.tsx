@@ -4,6 +4,9 @@ import { useLocation, useNavigate, useParams } from "react-router";
 import { api, type Schemas } from "../api/client";
 import AudioButton from "../components/AudioButton";
 import ImagePicker, { IMAGE_SAVE_KEY } from "../components/ImagePicker";
+import SentenceField from "../components/SentenceField";
+import SidesEditor from "../components/SidesEditor";
+import { SENTENCE_PARTS, sidesKey } from "../sides";
 
 export default function CardEdit() {
   const { id } = useParams();
@@ -34,8 +37,10 @@ function EditForm({ card }: { card: Schemas["CardOut"] }) {
   const { key } = useLocation();
   const savingImage = useIsMutating({ mutationKey: IMAGE_SAVE_KEY }) > 0;
   const [fields, setFields] = useState({
-    front: card.front,
-    back: card.back,
+    shown_word: card.shown_word,
+    sentence: card.sentence,
+    cloze_front: card.cloze_front,
+    cloze_other: card.cloze_other,
     definition_target: card.definition_target,
     meaning_ko: card.meaning_ko,
     personal_note: card.personal_note,
@@ -45,7 +50,10 @@ function EditForm({ card }: { card: Schemas["CardOut"] }) {
       ? { id: card.image_media_id, url: card.image_url }
       : null,
   );
-  const cloze = card.type === "cloze";
+  const saved = { front: card.front_parts, back: card.back_parts };
+  const [sides, setSides] = useState(saved);
+  const usesSentence = (parts: typeof sides) =>
+    [...parts.front, ...parts.back].some((part) => SENTENCE_PARTS.includes(part));
 
   const audio = useMutation({
     mutationFn: () =>
@@ -58,6 +66,10 @@ function EditForm({ card }: { card: Schemas["CardOut"] }) {
       const body: Schemas["CardUpdate"] = {};
       for (const name of Object.keys(fields) as (keyof typeof fields)[]) {
         if (fields[name] !== card[name]) body[name] = fields[name];
+      }
+      if (sidesKey(sides) !== sidesKey(saved)) {
+        body.front_parts = sides.front;
+        body.back_parts = sides.back;
       }
       const imageId = image?.id ?? null;
       if (imageId !== card.image_media_id) body.image_media_id = imageId;
@@ -99,7 +111,7 @@ function EditForm({ card }: { card: Schemas["CardOut"] }) {
       <div className="flex flex-wrap gap-3">
         <AudioButton url={card.word_audio_url} label="단어" />
         <AudioButton url={card.sentence_audio_url} label="문장" />
-        {(!card.word_audio_url || (cloze && !card.sentence_audio_url)) && (
+        {(!card.word_audio_url || (usesSentence(saved) && !card.sentence_audio_url)) && (
           <button
             type="button"
             className="btn"
@@ -117,28 +129,34 @@ function EditForm({ card }: { card: Schemas["CardOut"] }) {
         </p>
       )}
 
-      {cloze && (
-        <label className="flex flex-col gap-1.5">
-          앞면: 빈칸 문장 (빈칸은 ____ 로)
-          <input
-            {...input("front")}
-            required
-            pattern=".*____.*"
-            title="빈칸(____)을 넣어 주세요."
-          />
-        </label>
-      )}
+      <SidesEditor
+        sides={sides}
+        card={{
+          ...fields,
+          image_url: image?.url ?? null,
+          image_attribution: null,
+          word_audio_url: card.word_audio_url,
+        }}
+        onChange={setSides}
+      />
       <label className="flex flex-col gap-1.5">
-        정답
-        <input {...input("back")} required />
+        단어 표기
+        <input {...input("shown_word")} required />
       </label>
-      <p className="text-sm text-muted">설명과 한국어 뜻은 같은 뜻의 다른 카드에도 적용됩니다.</p>
+      {usesSentence(sides) && (
+        <SentenceField
+          value={fields}
+          word={card.word}
+          onChange={(value) => setFields({ ...fields, ...value })}
+        />
+      )}
+      <p className="text-sm text-muted">뜻은 이 단어의 같은 뜻으로 만든 다른 카드에도 적용됩니다.</p>
       <label className="flex flex-col gap-1.5">
-        설명 (배우는 언어)
+        뜻 (원문)
         <textarea {...input("definition_target")} rows={2} />
       </label>
       <label className="flex flex-col gap-1.5">
-        한국어 뜻
+        뜻 (한국어)
         <input {...input("meaning_ko")} />
       </label>
       <ImagePicker value={image} onChange={setImage} query={card.word} />

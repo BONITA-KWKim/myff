@@ -2,8 +2,10 @@ import { useMutation } from "@tanstack/react-query";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { api, type Schemas } from "../api/client";
+import { answerOf, question, shownSides } from "../sides";
 import { ifCorrect, INTERVALS } from "../study";
 import AudioButton, { play } from "./AudioButton";
+import CardFace from "./CardFace";
 
 /** 새로 나타난 내용을 화면 낭독기가 읽고 화면에도 보이도록 초점을 옮긴다. */
 const focus = (element: HTMLElement | null) => element?.focus();
@@ -37,10 +39,10 @@ export default function ReviewCard({ card, remaining, total, onAnswered }: Props
       used_korean: usedKorean,
     });
 
-  // 음성이 없는 듣기 카드는 그림 카드처럼 보여 준다.
-  const listening = card.type === "listening" && !!card.word_audio_url;
-  const cloze = card.type === "cloze";
-  const definitionOnFront = !cloze && !listening && !card.image_url;
+  const sides = shownSides(card);
+  const listening = sides.front.includes("audio");
+  // 한국어 뜻이 카드에 놓여 있으면 따로 볼 필요가 없다.
+  const korean = !!card.meaning_ko && ![...sides.front, ...sides.back].includes("meaning");
 
   // "정답 보기"를 두 번 눌러 바로 답이 보내지지 않게 잠깐 막는다. 보낸 답은 되돌릴 수 없다.
   const [ready, setReady] = useState(false);
@@ -71,27 +73,17 @@ export default function ReviewCard({ card, remaining, total, onAnswered }: Props
       <div className="sheet flex flex-col items-center gap-4 pt-0! text-center break-words shadow-[0_2px_0_var(--color-line),0_7px_0_-3px_var(--color-mist),0_8px_0_-3px_var(--color-sage-light)]">
         <div ref={focus} tabIndex={-1} className="flex w-full flex-col items-center gap-4">
           <h2 className="-mx-5 self-stretch border-b-2 border-on-accent-muted py-3 text-[15px] text-muted">
-            {cloze ? "빈칸에 들어갈 말은?" : "어떤 단어일까요?"}
+            {question(sides)}
           </h2>
-          {cloze && <p className="font-word text-2xl font-bold">{card.front}</p>}
-          {!listening && card.image_url && (
-            <figure>
-              <img src={card.image_url} alt="문제 그림" className="max-h-56 rounded-md" />
-              {card.image_attribution && (
-                <figcaption className="text-xs text-muted">{card.image_attribution}</figcaption>
-              )}
-            </figure>
-          )}
-          {definitionOnFront && <p className="font-word text-xl">{card.definition_target}</p>}
-          {definitionOnFront && !card.definition_target && (
+          <CardFace parts={sides.front} card={card} />
+          {!sides.front.length && (
             <p>
-              보여 줄 음성·그림·설명이 없습니다.{" "}
+              앞면에 보여 줄 내용이 없습니다.{" "}
               <Link className="underline" to={`/cards/${card.id}`}>
                 카드 고치기
               </Link>
             </p>
           )}
-          {listening && <AudioButton url={card.word_audio_url} label="다시" />}
         </div>
 
         {revealed && (
@@ -101,19 +93,12 @@ export default function ReviewCard({ card, remaining, total, onAnswered }: Props
             className="flex w-full scroll-mb-44 flex-col items-center gap-3 border-t border-line pt-4"
           >
             <h2 className="text-sm text-muted">정답</h2>
-            <p className={`font-word font-bold ${cloze ? "text-2xl" : "text-[46px] leading-tight"}`}>
-              {card.back}
-            </p>
-            {cloze && <p className="font-word text-3xl font-bold text-jade">{card.word}</p>}
-            {/* 듣기 카드의 단어 음성 버튼은 앞면에 이미 있다. */}
-            {!listening && <AudioButton url={card.word_audio_url} label="단어" />}
+            <CardFace parts={sides.back} card={card} marked={answerOf(sides, card)} />
             <AudioButton url={card.sentence_audio_url} label="문장" />
-            {!definitionOnFront && <p className="font-word text-lg">{card.definition_target}</p>}
-            {card.personal_note && <p className="text-muted">내 기억: {card.personal_note}</p>}
           </div>
         )}
 
-        {card.meaning_ko && !showKo && (
+        {korean && !showKo && (
           <button
             type="button"
             className="btn"

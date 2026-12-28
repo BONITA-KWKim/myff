@@ -1,11 +1,11 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { api, type Schemas } from "../api/client";
+import { sidesName } from "../sides";
+import { useLanguage } from "./CardFace";
 
 type Word = Schemas["WordOut"];
-
-const CARD_TYPES = { picture: "그림", listening: "듣기", cloze: "빈칸" };
 
 // 행 × 열. 휴대폰에서는 열만 바꾸고 한 화면의 단어 수는 그대로 둔다.
 export const SIZES = [
@@ -35,7 +35,7 @@ export const SIZES = [
 export default function WordGrid({ words, size }: { words: Word[]; size: (typeof SIZES)[number] }) {
   const [open, setOpen] = useState<Word | null>(null);
   // 긴 단어를 그 언어의 규칙대로 하이픈으로 나누려면 lang이 있어야 한다.
-  const lang = useQueryClient().getQueryData<Schemas["SettingsOut"]>(["settings"])?.language_code;
+  const lang = useLanguage();
   const tile = `relative flex w-full flex-col items-center justify-center gap-0.5 overflow-hidden rounded-md px-1 pt-2 pb-3.5 text-center leading-tight sm:px-2 ${size.tile}`;
   const lemma = `line-clamp-2 max-w-full shrink-0 font-word hyphens-auto wrap-anywhere ${size.word}`;
 
@@ -50,7 +50,7 @@ export default function WordGrid({ words, size }: { words: Word[]; size: (typeof
                 to={`/cards/new?word=${encodeURIComponent(word.lemma)}`}
                 aria-label={`${word.lemma} 카드 만들기`}
               >
-                <span lang={lang ?? undefined} className={`${lemma} font-medium`}>
+                <span lang={lang} className={`${lemma} font-medium`}>
                   {word.lemma}
                 </span>
                 <span className="text-xs sm:text-sm">카드 만들기</span>
@@ -70,7 +70,7 @@ export default function WordGrid({ words, size }: { words: Word[]; size: (typeof
                     loading="lazy"
                   />
                 )}
-                <span lang={lang ?? undefined} className={`${lemma} font-bold`}>
+                <span lang={lang} className={`${lemma} font-bold`}>
                   {word.lemma}
                 </span>
                 <span className="w-full shrink-0 truncate text-xs text-muted sm:text-sm">{word.meaning_ko}</span>
@@ -142,7 +142,7 @@ function WordCards({ wordId }: { wordId: string }) {
       {cards.data.map((card) => (
         <li key={card.id}>
           <Link className="flex min-h-11 flex-wrap items-center gap-x-3 underline" to={`/cards/${card.id}`}>
-            <span>{CARD_TYPES[card.type]} 카드</span>
+            <span>{sidesName({ front: card.front_parts, back: card.back_parts })}</span>
             <span>{card.level}칸</span>
             <span>
               {card.status === "graduated"

@@ -28,7 +28,7 @@ def create_audio(body: AudioIn, db: Db, user_id: UserId) -> CardOut:
     if not settings.tts_enabled:
         raise HTTPException(503, "음성 기능이 꺼져 있습니다.")
     tts.attach_audio(db, card)
-    if not card.word_audio or (card.type == "cloze" and not card.sentence_audio):
+    if not all(getattr(card, name) for name in tts.texts(card)):
         raise HTTPException(502, "음성을 만들지 못했습니다.")
     return cards_out([card])[0]
 

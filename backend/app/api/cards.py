@@ -9,10 +9,13 @@ from app.core.db import Db
 from app.core.profile import CurrentCourse, CurrentProfile, today_for
 from app.models import Card, Media, Sense, Word
 from app.schemas import CardCreate, CardDraft, CardOut, CardStatus, CardUpdate, DraftIn
-from app.services import ai, tts, words
+from app.services import ai, sides, tts, words
 from app.services.cards import cards_out, remove_if_unused
 
 router = APIRouter()
+
+# 같은 뜻의 카드가 함께 쓰는 항목
+SHARED = ("definition_target", "meaning_ko")
 
 
 def _check_image(db: Session, media_id: UUID, user_id: UUID) -> None:
@@ -26,6 +29,25 @@ def _my_card(db: Session, card_id: UUID, user_id: UUID) -> Card:
     if card is None:
         raise HTTPException(404, "카드를 찾을 수 없습니다.")
     return card
+
+
+def _problem(card: Card, changes: dict) -> str | None:
+    """changes를 반영한 카드를 저장할 수 없으면 그 까닭을 돌려준다."""
+
+    def value(name: str, source: object = card):
+        return changes.get(name, getattr(source, name))
+
+    return sides.problem(
+        value("front_parts"),
+        value("back_parts"),
+        cloze_front=value("cloze_front"),
+        cloze_other=value("cloze_other"),
+        sentence=value("sentence"),
+        image=value("image_media_id"),
+        definition=value("definition_target", card.sense),
+        meaning=value("meaning_ko", card.sense),
+        note=value("personal_note"),
+    )
 
 
 @router.post("/cards/draft")
@@ -56,13 +78,16 @@ def create_cards(body: CardCreate, db: Db, course: CurrentCourse) -> list[CardOu
         Card(
             user_id=user_id,
             sense=sense,
-            type=kind,
-            front=body.cloze_front if kind == "cloze" else "",
-            back=body.cloze_back if kind == "cloze" else body.word,
+            front_parts=parts.front,
+            back_parts=parts.back,
+            shown_word=body.word,
+            sentence=body.sentence,
+            cloze_front=body.cloze_front,
+            cloze_other=body.cloze_other,
             personal_note=body.personal_note,
             image_media_id=body.image_media_id,
         )
-        for kind in dict.fromkeys(body.types)
+        for parts in body.cards
     ]
     db.add_all(cards)
     db.commit()
@@ -105,37 +130,43 @@ def update_card(card_id: UUID, body: CardUpdate, db: Db, profile: CurrentProfile
         for key, value in body.model_dump(exclude_unset=True).items()
         if value is not None or key == "image_media_id"
     }
-    if card.type == "cloze" and "____" not in changes.get("front", card.front):
-        raise HTTPException(422, "빈칸 문장에 빈칸(____)을 넣어 주세요.")
-    image = changes.get("image_media_id", card.image_media_id)
-    definition = changes.get("definition_target", card.sense.definition_target)
-    # 설명은 같은 뜻의 카드가 함께 쓰므로 다른 그림 카드의 앞면도 확인한다.
-    if not definition and any(
-        c.type == "picture" and not (image if c is card else c.image_media_id)
-        for c in card.sense.cards
-    ):
-        raise HTTPException(422, "그림 카드에는 이미지나 설명이 필요합니다.")
+    # 설명과 한국어 뜻은 같은 뜻의 카드가 함께 쓰므로, 바뀌면 다른 카드도 확인한다.
+    shared = {
+        key: value
+        for key, value in changes.items()
+        if key in SHARED and value != getattr(card.sense, key)
+    }
+    message = _problem(card, changes)
+    for other in card.sense.cards if shared else []:
+        if other is not card:
+            message = message or _problem(other, shared)
+    if message:
+        raise HTTPException(422, message)
     if changes.get("image_media_id"):
         _check_image(db, changes["image_media_id"], profile.user_id)
 
     old_media = []
     if "image_media_id" in changes and changes["image_media_id"] != card.image_media_id:
         old_media.append(card.image_media_id)
-    back_changed = "back" in changes and changes["back"] != card.back
-    if back_changed:
-        audio = "sentence_audio_id" if card.type == "cloze" else "word_audio_id"
-        old_media.append(getattr(card, audio))
-        setattr(card, audio, None)
+    changed = {
+        key
+        for key in ("shown_word", "sentence", "front_parts", "back_parts")
+        if key in changes and changes[key] != getattr(card, key)
+    }
+    for key, audio in (("shown_word", "word_audio_id"), ("sentence", "sentence_audio_id")):
+        if key in changed:
+            old_media.append(getattr(card, audio))
+            setattr(card, audio, None)
 
     for key, value in changes.items():
-        setattr(card.sense if key in ("definition_target", "meaning_ko") else card, key, value)
+        setattr(card.sense if key in SHARED else card, key, value)
     if changes and card.status == "rework":
         card.status, card.level, card.lapses = "active", 1, 0
         card.due_on = today_for(profile)
     db.commit()
 
     db.expire_all()
-    if back_changed:
+    if changed:
         tts.attach_audio(db, card)
     for media_id in old_media:
         remove_if_unused(db, media_id)

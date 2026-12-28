@@ -91,7 +91,8 @@ def make_card(db, course):
     def make(lemma: str = "perro", **card) -> Card:
         word = Word(user_id=USER, course=course, lemma=lemma, status="learning", source="manual")
         sense = Sense(user_id=USER, word=word, definition_target="animal", meaning_ko="뜻")
-        row = Card(**{"user_id": USER, "sense": sense, "type": "listening", "back": lemma, **card})
+        defaults = {"front_parts": ["audio"], "back_parts": ["word"], "shown_word": lemma}
+        row = Card(**{"user_id": USER, "sense": sense, **defaults, **card})
         db.add(row)
         db.commit()
         return row

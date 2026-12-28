@@ -21,7 +21,7 @@ def calls(monkeypatch) -> list[tuple[str, str, str]]:
 
 
 def test_cloze_gets_word_and_sentence_once(db, make_card, files, calls):
-    card = make_card("perro", type="cloze", front="El ____.", back="El perro.")
+    card = make_card("perro", front_parts=["cloze"], cloze_front="El ____.", sentence="El perro.")
 
     tts.attach_audio(db, card)
     tts.attach_audio(db, card)
@@ -36,7 +36,7 @@ def test_cloze_gets_word_and_sentence_once(db, make_card, files, calls):
 def test_same_text_shares_media(db, course, make_card, calls):
     first = make_card("gato")
     tts.attach_audio(db, first)
-    second = make_card("felino", back="gato")
+    second = make_card("felino", shown_word="gato")
     tts.attach_audio(db, second)
 
     assert len(calls) == 1

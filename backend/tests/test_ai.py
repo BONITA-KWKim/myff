@@ -11,8 +11,9 @@ SENSE = {
     "part_of_speech": "sustantivo",
     "definition_target": "animal que ladra",
     "meaning_ko": "개",
+    "sentence": "El perro ladra.",
     "cloze_front": "El ____ ladra.",
-    "cloze_back": "El perro ladra.",
+    "cloze_other": "El perro ____.",
     "image_query": "perro en el parque",
 }
 GOOD = json.dumps({"senses": [SENSE]})
@@ -64,6 +65,11 @@ def test_bad_answer_is_asked_once_more(gemini, bad):
     gemini.answers = [bad, GOOD]
     assert ai.draft_senses("perro", "es-ES").senses
     assert len(gemini.calls) == 2
+
+
+def test_missing_other_blank_is_accepted(gemini):
+    gemini.answers = [json.dumps({"senses": [SENSE | {"cloze_other": "sin hueco"}]})]
+    assert ai.draft_senses("perro", "es-ES").senses
 
 
 def test_two_bad_answers_fail(gemini):

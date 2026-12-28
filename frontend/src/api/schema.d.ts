@@ -300,7 +300,10 @@ export interface components {
              */
             file: string;
         };
-        /** CardCreate */
+        /**
+         * CardCreate
+         * @description 같은 내용으로 cards에 적은 조합마다 카드를 한 장씩 만든다.
+         */
         CardCreate: {
             /** Word */
             word: string;
@@ -320,24 +323,29 @@ export interface components {
              */
             meaning_ko: string;
             /**
-             * Personal Note
+             * Sentence
              * @default
              */
-            personal_note: string;
-            /** Image Media Id */
-            image_media_id?: string | null;
-            /** Types */
-            types: ("picture" | "listening" | "cloze")[];
+            sentence: string;
             /**
              * Cloze Front
              * @default
              */
             cloze_front: string;
             /**
-             * Cloze Back
+             * Cloze Other
              * @default
              */
-            cloze_back: string;
+            cloze_other: string;
+            /**
+             * Personal Note
+             * @default
+             */
+            personal_note: string;
+            /** Image Media Id */
+            image_media_id?: string | null;
+            /** Cards */
+            cards: components["schemas"]["CardSides"][];
         };
         /** CardDraft */
         CardDraft: {
@@ -351,11 +359,10 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /**
-             * Type
-             * @enum {string}
-             */
-            type: "picture" | "listening" | "cloze";
+            /** Front Parts */
+            front_parts: ("word" | "audio" | "image" | "definition" | "meaning" | "cloze" | "cloze_other" | "gap" | "sentence" | "note")[];
+            /** Back Parts */
+            back_parts: ("word" | "audio" | "image" | "definition" | "meaning" | "cloze" | "cloze_other" | "gap" | "sentence" | "note")[];
             /**
              * Status
              * @enum {string}
@@ -375,10 +382,14 @@ export interface components {
             definition_target: string;
             /** Meaning Ko */
             meaning_ko: string;
-            /** Front */
-            front: string;
-            /** Back */
-            back: string;
+            /** Shown Word */
+            shown_word: string;
+            /** Cloze Front */
+            cloze_front: string;
+            /** Cloze Other */
+            cloze_other: string;
+            /** Sentence */
+            sentence: string;
             /** Personal Note */
             personal_note: string;
             /** Image Media Id */
@@ -392,15 +403,30 @@ export interface components {
             /** Sentence Audio Url */
             sentence_audio_url: string | null;
         };
+        /** CardSides */
+        CardSides: {
+            /** Front */
+            front: ("word" | "audio" | "image" | "definition" | "meaning" | "cloze" | "cloze_other" | "gap" | "sentence" | "note")[];
+            /** Back */
+            back: ("word" | "audio" | "image" | "definition" | "meaning" | "cloze" | "cloze_other" | "gap" | "sentence" | "note")[];
+        };
         /**
          * CardUpdate
          * @description 보낸 항목만 고친다. 설명과 한국어 뜻은 같은 뜻의 카드가 함께 쓴다.
          */
         CardUpdate: {
-            /** Front */
-            front?: string | null;
-            /** Back */
-            back?: string | null;
+            /** Front Parts */
+            front_parts?: ("word" | "audio" | "image" | "definition" | "meaning" | "cloze" | "cloze_other" | "gap" | "sentence" | "note")[] | null;
+            /** Back Parts */
+            back_parts?: ("word" | "audio" | "image" | "definition" | "meaning" | "cloze" | "cloze_other" | "gap" | "sentence" | "note")[] | null;
+            /** Shown Word */
+            shown_word?: string | null;
+            /** Sentence */
+            sentence?: string | null;
+            /** Cloze Front */
+            cloze_front?: string | null;
+            /** Cloze Other */
+            cloze_other?: string | null;
             /** Personal Note */
             personal_note?: string | null;
             /** Image Media Id */
@@ -433,10 +459,12 @@ export interface components {
             definition_target: string;
             /** Meaning Ko */
             meaning_ko: string;
+            /** Sentence */
+            sentence: string;
             /** Cloze Front */
             cloze_front: string;
-            /** Cloze Back */
-            cloze_back: string;
+            /** Cloze Other */
+            cloze_other: string;
             /** Image Query */
             image_query: string;
         };

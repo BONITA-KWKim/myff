@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models import Card, Media
-from app.services import storage
+from app.services import sides, storage
 
 # 무료 한도를 넘으면 자동 과금되므로 그 전에 멈춘다.
 MONTHLY_CHARS = 900_000
@@ -57,16 +57,21 @@ def _media(db: Session, card: Card, text: str) -> Media | None:
     return media
 
 
+def texts(card: Card) -> dict[str, str]:
+    """이 카드에 필요한 음성과 그 글."""
+    needed = {"word_audio": card.shown_word}
+    if card.sentence and sides.SENTENCE_PARTS & {*card.front_parts, *card.back_parts}:
+        needed["sentence_audio"] = card.sentence
+    return needed
+
+
 def attach_audio(db: Session, card: Card) -> None:
     """비어 있는 음성만 채우고 저장한다. 실패해도 예외를 내지 않고 비워 둔다."""
     if not settings.tts_enabled:
         return
     # 실패해서 되돌려도 호출한 쪽의 변경은 남도록 먼저 저장한다.
     db.commit()
-    texts = {"word_audio": card.sense.word.lemma if card.type == "cloze" else card.back}
-    if card.type == "cloze":
-        texts["sentence_audio"] = card.back
-    for name, text in texts.items():
+    for name, text in texts(card).items():
         if getattr(card, name):
             continue
         try:

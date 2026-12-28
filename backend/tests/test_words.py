@@ -185,7 +185,8 @@ def test_card_info(client, db, course, make_card, monkeypatch):
     db.commit()
     sense = Sense(user_id=USER, word=first.sense.word, definition_target="", meaning_ko="개")
     pexels = image(source_url="https://images.pexels.com/1.jpg")
-    db.add(Card(user_id=USER, sense=sense, type="cloze", back="x", level=2, image=pexels))
+    parts = {"front_parts": ["image"], "back_parts": ["word"], "shown_word": "x"}
+    db.add(Card(user_id=USER, sense=sense, level=2, image=pexels, **parts))
     db.commit()
     make_card("gato", image=image(storage_path="img/gato.png"))
     make_card("luna", image=image(storage_path="img/luna.png"))

@@ -20,7 +20,8 @@ def cards_out(cards: Sequence[Card]) -> list[CardOut]:
     return [
         CardOut(
             id=c.id,
-            type=c.type,
+            front_parts=c.front_parts,
+            back_parts=c.back_parts,
             status=c.status,
             level=c.level,
             due_on=c.due_on,
@@ -29,8 +30,10 @@ def cards_out(cards: Sequence[Card]) -> list[CardOut]:
             part_of_speech=c.sense.part_of_speech,
             definition_target=c.sense.definition_target,
             meaning_ko=c.sense.meaning_ko,
-            front=c.front,
-            back=c.back,
+            shown_word=c.shown_word,
+            cloze_front=c.cloze_front,
+            cloze_other=c.cloze_other,
+            sentence=c.sentence,
             personal_note=c.personal_note,
             image_media_id=c.image_media_id,
             image_url=url(c.image),

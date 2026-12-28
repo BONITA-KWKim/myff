@@ -1,7 +1,8 @@
 from datetime import date, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, ForeignKey, MetaData, UniqueConstraint, func
+from sqlalchemy import DateTime, ForeignKey, MetaData, String, UniqueConstraint, func
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 # Supabase가 외부에 공개하지 않는 스키마. 브라우저에 공개된 키로는 접근할 수 없다.
@@ -88,9 +89,13 @@ class Card(Base):
     __tablename__ = "cards"
 
     sense_id: Mapped[UUID] = mapped_column(ForeignKey(Sense.id), index=True)
-    type: Mapped[str]  # picture·listening·cloze
-    front: Mapped[str] = mapped_column(default="")
-    back: Mapped[str]
+    front_parts: Mapped[list[str]] = mapped_column(ARRAY(String))
+    back_parts: Mapped[list[str]] = mapped_column(ARRAY(String))
+    # 먼저 DB를 바꿔도 배포된 앱이 계속 읽도록 칸 이름은 그대로 둔다.
+    cloze_front: Mapped[str] = mapped_column("front", default="")
+    shown_word: Mapped[str] = mapped_column("back")
+    cloze_other: Mapped[str] = mapped_column(default="")
+    sentence: Mapped[str] = mapped_column(default="")
     personal_note: Mapped[str] = mapped_column(default="")
     image_media_id: Mapped[UUID | None] = mapped_column(ForeignKey(Media.id))
     word_audio_id: Mapped[UUID | None] = mapped_column(ForeignKey(Media.id))

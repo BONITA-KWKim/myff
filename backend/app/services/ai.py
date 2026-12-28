@@ -17,8 +17,10 @@ Give at most 3 senses of the word, most common first. For each sense:
 - part_of_speech: the part of speech
 - definition_target: a simple explanation in {language}, without using the word itself
 - meaning_ko: a short meaning in Korean
-- cloze_back: an everyday example sentence in {language} using the word
+- sentence: an everyday example sentence in {language} using the word
 - cloze_front: the same sentence with the word replaced by ____
+- cloze_other: the same sentence with one other important word, not the word itself,
+  replaced by ____ and the word left visible
 - image_query: a concrete image search query in {language}
 """
 

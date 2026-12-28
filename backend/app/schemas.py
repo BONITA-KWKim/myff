@@ -11,7 +11,16 @@ from pydantic import (
     model_validator,
 )
 
-CardType = Literal["picture", "listening", "cloze"]
+from app.services import sides
+
+# 카드의 앞면이나 뒷면에 놓는 조각
+CardPart = Literal[
+    "word", "audio", "image", "definition", "meaning",
+    "cloze",  # 빈칸 문장
+    "cloze_other",  # 같은 문장의 다른 빈칸
+    "gap",  # 단어를 뺀 문장. 빈칸 자리를 보여 주지 않는다.
+    "sentence", "note",
+]  # fmt: skip
 CardStatus = Literal["new", "active", "graduated", "rework"]
 WordStatus = Literal["candidate", "learning", "graduated"]
 WordSource = Literal["frequency", "text", "manual"]
@@ -26,11 +35,13 @@ Voice = Literal["Aoede", "Charon", "Fenrir", "Kore", "Leda", "Orus", "Puck", "Ze
 Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
 Line = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 Term = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+Parts = Annotated[list[CardPart], Field(min_length=1)]
 
 
 class CardOut(BaseModel):
     id: UUID
-    type: CardType
+    front_parts: list[CardPart]
+    back_parts: list[CardPart]
     status: CardStatus
     level: int
     due_on: date | None
@@ -39,8 +50,10 @@ class CardOut(BaseModel):
     part_of_speech: str
     definition_target: str
     meaning_ko: str
-    front: str
-    back: str
+    shown_word: str  # 카드에 보이는 표기. 관사 따위를 붙일 수 있다.
+    cloze_front: str
+    cloze_other: str
+    sentence: str
     personal_note: str
     image_media_id: UUID | None
     image_url: str | None
@@ -88,8 +101,8 @@ class DraftIn(BaseModel):
 
 
 def _has_blank(text: str) -> str:
-    if "____" not in text:
-        raise ValueError("빈칸 문장에 빈칸(____)을 넣어 주세요.")
+    if sides.BLANK not in text:
+        raise ValueError(f"빈칸 문장에 빈칸({sides.BLANK})을 넣어 주세요.")
     return text
 
 
@@ -97,8 +110,9 @@ class DraftSense(BaseModel):
     part_of_speech: str
     definition_target: str
     meaning_ko: str
+    sentence: str
     cloze_front: Annotated[str, AfterValidator(_has_blank)]
-    cloze_back: str
+    cloze_other: str  # 빈칸이 빠졌으면 화면에서 직접 고른다.
     image_query: str
 
 
@@ -106,33 +120,52 @@ class CardDraft(BaseModel):
     senses: list[DraftSense] = Field(min_length=1, max_length=5)
 
 
+class CardSides(BaseModel):
+    front: Parts
+    back: Parts
+
+
 class CardCreate(BaseModel):
+    """같은 내용으로 cards에 적은 조합마다 카드를 한 장씩 만든다."""
+
     word: Term
     part_of_speech: Text = ""
     definition_target: Text = ""
     meaning_ko: Text = ""
+    sentence: Text = ""
+    cloze_front: Text = ""
+    cloze_other: Text = ""
     personal_note: Text = ""
     image_media_id: UUID | None = None
-    types: list[CardType] = Field(min_length=1)
-    cloze_front: Text = ""
-    cloze_back: Text = ""
+    cards: list[CardSides] = Field(min_length=1, max_length=20)
 
     @model_validator(mode="after")
-    def check_front(self):
-        if "cloze" in self.types:
-            _has_blank(self.cloze_front)
-            if not self.cloze_back:
-                raise ValueError("빈칸 카드에는 완성 문장이 필요합니다.")
-        if "picture" in self.types and not (self.image_media_id or self.definition_target):
-            raise ValueError("그림 카드에는 이미지나 설명이 필요합니다.")
+    def check_sides(self):
+        for number, card in enumerate(self.cards, 1):
+            if message := sides.problem(
+                card.front,
+                card.back,
+                cloze_front=self.cloze_front,
+                cloze_other=self.cloze_other,
+                sentence=self.sentence,
+                image=self.image_media_id,
+                definition=self.definition_target,
+                meaning=self.meaning_ko,
+                note=self.personal_note,
+            ):
+                raise ValueError(f"{number}번째 카드: {message}")
         return self
 
 
 class CardUpdate(BaseModel):
     """보낸 항목만 고친다. 설명과 한국어 뜻은 같은 뜻의 카드가 함께 쓴다."""
 
-    front: Text | None = None
-    back: Line | None = None
+    front_parts: Parts | None = None
+    back_parts: Parts | None = None
+    shown_word: Line | None = None
+    sentence: Text | None = None
+    cloze_front: Text | None = None
+    cloze_other: Text | None = None
     personal_note: Text | None = None
     image_media_id: UUID | None = None
     definition_target: Text | None = None

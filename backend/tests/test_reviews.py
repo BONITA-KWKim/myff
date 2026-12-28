@@ -106,7 +106,7 @@ def test_others_card_is_404(client, db, make_card):
 
 def test_word_graduates_with_its_last_card(client, db, make_card):
     first = make_card(status="active", level=7, due_on=TODAY)
-    second = make_card(sense=first.sense, type="picture", status="active", level=7, due_on=TODAY)
+    second = make_card(sense=first.sense, status="active", level=7, due_on=TODAY)
     word = first.sense.word
 
     assert client.post("/api/reviews", json=body(first.id)).json()["status"] == "graduated"

@@ -9,13 +9,23 @@ from app.schemas import CardDraft
 from app.services import ai, tts
 from tests.conftest import USER
 
+
+def sides_of(*front, back=("word",)) -> dict:
+    return {"front": list(front), "back": list(back)}
+
+
+PICTURE = sides_of("image")
+LISTENING = sides_of("audio")
+CLOZE = sides_of("cloze", back=("sentence",))
+
 NEW = {
     "word": "perro",
     "definition_target": "animal que ladra",
     "meaning_ko": "개",
-    "types": ["picture", "listening", "cloze", "listening"],
+    "sentence": "El perro ladra.",
     "cloze_front": "El ____ ladra.",
-    "cloze_back": "El perro ladra.",
+    "cloze_other": "El perro ____.",
+    "cards": [LISTENING],
 }
 
 
@@ -25,16 +35,13 @@ def spoken(monkeypatch) -> list[str]:
     texts: list[str] = []
 
     def attach_audio(db, card):
-        targets = [("word_audio_id", card.sense.word.lemma if card.type == "cloze" else card.back)]
-        if card.type == "cloze":
-            targets.append(("sentence_audio_id", card.back))
-        for column, text in targets:
-            if getattr(card, column) is None:
+        for name, text in tts.texts(card).items():
+            if getattr(card, f"{name}_id") is None:
                 path = f"{uuid4()}.mp3"
                 media = Media(user_id=USER, kind="audio", storage_path=path, char_count=len(text))
                 db.add(media)
                 db.flush()
-                setattr(card, column, media.id)
+                setattr(card, f"{name}_id", media.id)
                 texts.append(text)
         db.commit()
 
@@ -61,8 +68,9 @@ def test_draft(client, course, monkeypatch):
                 "part_of_speech": "n",
                 "definition_target": "animal",
                 "meaning_ko": "개",
+                "sentence": "El perro.",
                 "cloze_front": "El ____.",
-                "cloze_back": "El perro.",
+                "cloze_other": "____ perro.",
                 "image_query": "perro",
             }
         ]
@@ -79,22 +87,30 @@ def test_draft(client, course, monkeypatch):
 
 def test_create(client, db, course, files, spoken):
     picture = image(db, files)
-    response = client.post("/api/cards", json=NEW | {"image_media_id": str(picture.id)})
+    combos = [
+        sides_of("word", back=("definition", "meaning")),
+        PICTURE,
+        sides_of("cloze", back=("cloze_other",)),
+        sides_of("image", "cloze", back=("cloze_other",)),
+    ]
+    body = NEW | {"image_media_id": str(picture.id), "cards": combos, "personal_note": "메모"}
+    response = client.post("/api/cards", json=body)
     assert response.status_code == 201
     cards = response.json()
-    assert [(c["type"], c["front"], c["back"]) for c in cards] == [
-        ("picture", "", "perro"),
-        ("listening", "", "perro"),
-        ("cloze", "El ____ ladra.", "El perro ladra."),
-    ]
+    assert [{"front": c["front_parts"], "back": c["back_parts"]} for c in cards] == combos
+    # 내용은 조각과 상관없이 모든 카드에 저장한다.
+    saved = ("sentence", "cloze_front", "cloze_other", "personal_note", "definition_target")
+    for c in cards:
+        assert {key: c[key] for key in saved} == {key: body[key] for key in saved}
+        assert c["shown_word"] == "perro"
     assert all(c["status"] == "new" and c["level"] == 1 and c["due_on"] is None for c in cards)
     assert all(c["word_audio_url"] and c["image_url"] for c in cards)
-    assert [bool(c["sentence_audio_url"]) for c in cards] == [False, False, True]
+    assert [bool(c["sentence_audio_url"]) for c in cards] == [False, False, True, True]
     assert db.query(Sense).count() == 1
     assert db.query(Word).one().status == "learning"
 
     # 같은 단어는 다시 쓰고 뜻만 늘어난다.
-    client.post("/api/cards", json=NEW | {"types": ["listening"]})
+    client.post("/api/cards", json=NEW)
     assert db.query(Word).count() == 1
     assert db.query(Sense).count() == 2
 
@@ -113,7 +129,9 @@ def test_list_and_get(client, db, course, make_card):
     french = Course(user_id=USER, language_code="fr-FR")
     word = Word(user_id=USER, course=french, lemma="chien", source="manual")
     sense = Sense(user_id=USER, word=word, definition_target="", meaning_ko="")
-    other = Card(user_id=uuid4(), sense=sense, type="listening", back="chien")
+    other = Card(
+        user_id=uuid4(), sense=sense, front_parts=["audio"], back_parts=["word"], shown_word="chien"
+    )
     db.add(other)
     db.commit()
 
@@ -130,10 +148,7 @@ def test_list_and_get(client, db, course, make_card):
 
 def test_patch_only_sent_fields(client, db, course, files, spoken):
     picture = image(db, files)
-    card = client.post(
-        "/api/cards",
-        json=NEW | {"types": ["listening"], "image_media_id": str(picture.id)},
-    ).json()[0]
+    card = client.post("/api/cards", json=NEW | {"image_media_id": str(picture.id)}).json()[0]
     spoken.clear()
 
     changed = client.patch(
@@ -148,26 +163,44 @@ def test_patch_only_sent_fields(client, db, course, files, spoken):
 
 
 @pytest.mark.parametrize(
-    ("kind", "back", "audio"),
-    [("listening", "gato", "word_audio_url"), ("cloze", "El can ladra.", "sentence_audio_url")],
+    ("parts", "field", "value", "audio"),
+    [
+        (LISTENING, "shown_word", "el gato", "word_audio_url"),
+        (CLOZE, "sentence", "El can ladra.", "sentence_audio_url"),
+    ],
 )
-def test_patch_back_renews_audio(client, db, course, files, spoken, kind, back, audio):
-    card = client.post("/api/cards", json=NEW | {"types": [kind]}).json()[0]
+def test_patch_text_renews_audio(client, db, course, files, spoken, parts, field, value, audio):
+    card = client.post("/api/cards", json=NEW | {"cards": [parts]}).json()[0]
     old_path = card[audio].removeprefix("https://files.test/")
     files[old_path] = b"mp3"
     spoken.clear()
 
-    changed = client.patch(f"/api/cards/{card['id']}", json={"back": back}).json()
+    changed = client.patch(f"/api/cards/{card['id']}", json={field: value}).json()
+    assert changed[field] == value
     assert changed[audio] and changed[audio] != card[audio]
-    assert spoken == [back]
+    assert spoken == [value]
     assert old_path not in files
-    if kind == "cloze":
+    if field == "sentence":
         assert changed["word_audio_url"] == card["word_audio_url"]
+
+
+def test_patch_parts_makes_sentence_audio(client, course, spoken):
+    card = client.post("/api/cards", json=NEW).json()[0]
+    assert card["sentence_audio_url"] is None
+    spoken.clear()
+
+    url = f"/api/cards/{card['id']}"
+    changed = client.patch(url, json={"back_parts": ["word", "sentence"]}).json()
+    assert changed["back_parts"] == ["word", "sentence"]
+    assert changed["sentence_audio_url"]
+    assert changed["word_audio_url"] == card["word_audio_url"]
+    assert spoken == [NEW["sentence"]]
 
 
 def test_patch_image_removes_only_unused(client, db, course, files):
     picture = image(db, files)
-    body = NEW | {"types": ["picture", "listening"], "image_media_id": str(picture.id)}
+    cards = [sides_of("image", "definition"), LISTENING]
+    body = NEW | {"cards": cards, "image_media_id": str(picture.id)}
     first, second = client.post("/api/cards", json=body).json()
     path = picture.storage_path
 
@@ -183,9 +216,10 @@ def test_patch_image_removes_only_unused(client, db, course, files):
 
 
 def test_patch_cloze_front_cannot_be_empty(client, make_card):
-    card = make_card(type="cloze", front="El ____.", back="El perro.")
-    assert client.patch(f"/api/cards/{card.id}", json={"front": "  "}).status_code == 422
-    assert client.get(f"/api/cards/{card.id}").json()["front"] == "El ____."
+    card = make_card(front_parts=["cloze"], cloze_front="El ____.", sentence="El perro.")
+    url = f"/api/cards/{card.id}"
+    assert client.patch(url, json={"cloze_front": "  "}).status_code == 422
+    assert client.get(url).json()["cloze_front"] == "El ____."
 
 
 def test_patch_brings_back_rework_card(client, db, make_card):
@@ -197,23 +231,41 @@ def test_patch_brings_back_rework_card(client, db, make_card):
 
 
 def test_front_can_never_become_empty(client, make_card, db):
-    cloze = make_card("ir", type="cloze", front="Yo ____ a casa.", back="Yo voy a casa.")
-    assert client.patch(f"/api/cards/{cloze.id}", json={"front": "Yo voy"}).status_code == 422
+    cloze = make_card("ir", front_parts=["cloze"], cloze_front="Yo ____.", sentence="Yo voy.")
+    url = f"/api/cards/{cloze.id}"
+    assert client.patch(url, json={"cloze_front": "Yo voy"}).status_code == 422
 
-    picture = make_card("gato", type="picture")
+    picture = make_card("gato", front_parts=["definition"])
     url = f"/api/cards/{picture.id}"
     assert client.patch(url, json={"definition_target": ""}).status_code == 422
     assert client.patch(url, json={"definition_target": "felino"}).status_code == 200
 
-    sibling = Card(user_id=picture.user_id, sense=picture.sense, type="listening", back="gato")
+    # 다른 카드의 설명을 지워 형제 카드의 앞면이 비면 안 된다.
+    sibling = Card(
+        user_id=picture.user_id,
+        sense=picture.sense,
+        front_parts=["audio"],
+        back_parts=["word"],
+        shown_word="gato",
+    )
     db.add(sibling)
     db.commit()
     url = f"/api/cards/{sibling.id}"
-    assert client.patch(url, json={"definition_target": ""}).status_code == 422
+    response = client.patch(url, json={"definition_target": ""})
+    assert response.status_code == 422
+    assert "앞면" in response.json()["detail"]
+    assert client.get(url).json()["definition_target"] == "felino"
 
 
 def test_cloze_needs_a_blank(client, course):
-    body = {"word": "ir", "types": ["cloze"], "cloze_front": "Yo voy.", "cloze_back": "Yo voy."}
+    body = {"word": "ir", "sentence": "Yo voy.", "cloze_front": "Yo voy.", "cards": [CLOZE]}
     r = client.post("/api/cards", json=body)
     assert r.status_code == 422
     assert "빈칸(____)" in r.json()["detail"][0]["msg"]
+
+
+def test_error_names_the_card(client, db, course):
+    r = client.post("/api/cards", json=NEW | {"cards": [LISTENING, PICTURE]})
+    assert r.status_code == 422
+    assert "2번째 카드: 앞면에" in r.json()["detail"][0]["msg"]
+    assert not db.query(Card).count()

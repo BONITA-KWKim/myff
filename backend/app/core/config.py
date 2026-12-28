@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     database_url: str
     supabase_url: str
     supabase_secret_key: str
+    vite_supabase_publishable_key: str  # 화면에 공개되는 키
     allowed_user_id: UUID
 
     # 아래 값이 비어 있으면 그 기능만 꺼지고, 나머지는 그대로 동작한다.

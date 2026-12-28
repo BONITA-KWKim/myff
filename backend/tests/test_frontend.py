@@ -29,3 +29,10 @@ def test_assets_are_cached_and_missing_ones_are_404(web):
 
 def test_files_outside_the_build_are_not_served(web):
     assert web.get("/..%2Fsecret.txt").text == "화면"
+
+
+def test_page_gets_only_the_public_supabase_values(web):
+    (main.DIST / "index.html").write_text("<head></head>")
+    values = '{"url": "http://supabase.test", "key": "public-key"}'
+    for path in ("/", "/words", "/index.html"):
+        assert web.get(path).text == f"<head><script>window.SUPABASE={values}</script></head>"

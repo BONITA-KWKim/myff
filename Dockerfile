@@ -1,11 +1,9 @@
-# 1단계: 화면 빌드. VITE_ 값은 이때 화면 파일에 들어간다(브라우저에 공개되는 값).
+# 1단계: 화면 빌드
 FROM node:22-slim AS web
 WORKDIR /web
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
-ARG VITE_SUPABASE_URL
-ARG VITE_SUPABASE_PUBLISHABLE_KEY
 RUN npm run build
 
 # 2단계: 서버와 빌드된 화면

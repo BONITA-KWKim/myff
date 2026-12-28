@@ -14,6 +14,7 @@ os.environ |= {
     "DATABASE_URL": f"{SERVER}/{DB_NAME}",
     "SUPABASE_URL": "http://supabase.test",
     "SUPABASE_SECRET_KEY": "test",
+    "VITE_SUPABASE_PUBLISHABLE_KEY": "public-key",
     "ALLOWED_USER_ID": str(USER),
     "GEMINI_API_KEY": "",
     "PEXELS_API_KEY": "",

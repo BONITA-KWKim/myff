@@ -54,10 +54,10 @@ cd frontend && npm test && npm run build && npm run e2e
 
 1. Supabase 프로젝트에서 신규 가입을 막고, 비공개 버킷 `media`를 만들고, 로그인 주소(Site URL)를 배포 주소로 바꾼다.
 2. `DATABASE_URL`을 세션 모드 주소로 두고 `uv run alembic upgrade head`, `create_user`를 실행한다.
-3. 이미지를 빌드한다. 화면에 들어가는 공개 값만 넣는다. Cloud Run은 x86_64라서 Apple Silicon에서는 `--platform`이 필요하다.
+3. 이미지를 빌드한다. Cloud Run은 x86_64라서 Apple Silicon에서는 `--platform`이 필요하다.
 
    ```bash
-   docker build --platform linux/amd64 --build-arg VITE_SUPABASE_URL=주소 --build-arg VITE_SUPABASE_PUBLISHABLE_KEY=공개키 -t myff .
+   docker build --platform linux/amd64 -t myff .
    ```
 
-4. 서버 전용 값은 Secret Manager에 넣고 Cloud Run에 연결한다. 앱의 `DATABASE_URL`은 트랜잭션 모드 주소다. 메모리는 1GiB로 둔다(`--memory 1Gi`).
+4. 서버 전용 값은 Secret Manager에 넣고 Cloud Run에 연결한다. `VITE_SUPABASE_PUBLISHABLE_KEY`도 환경 변수로 넣는다. 서버가 화면에 넣어 준다. 앱의 `DATABASE_URL`은 트랜잭션 모드 주소다. 메모리는 1GiB로 둔다(`--memory 1Gi`).

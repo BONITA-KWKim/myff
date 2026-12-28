@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -14,6 +14,7 @@ from pydantic import (
 CardType = Literal["picture", "listening", "cloze"]
 CardStatus = Literal["new", "active", "graduated", "rework"]
 WordStatus = Literal["candidate", "learning", "graduated"]
+WordSource = Literal["frequency", "text", "manual"]
 
 # 단어 처리(wordfreq·simplemma)와 음성(Chirp 3 HD)이 모두 되는 언어만 고를 수 있다.
 LanguageCode = Literal[
@@ -54,6 +55,18 @@ class TodayOut(BaseModel):
     new_cards: list[CardOut]
     overdue_count: int  # 어제 이전에 봤어야 할 카드. 0이 아니면 새 카드를 열지 않는다.
     rework_count: int
+
+
+class CourseToday(BaseModel):
+    language_code: LanguageCode
+    today_count: int  # 오늘 볼 복습과 새 카드
+
+
+class StatsOut(BaseModel):
+    levels: list[int]  # 1~7칸의 카드 수. 아직 안 본 새 카드는 1칸에 넣는다.
+    upcoming: list[int]  # 내일부터 13일 동안 날마다 복습할 카드 수
+    history: list[int]  # 오늘까지 84일 동안 날마다 답한 수. 모든 언어를 합친다.
+    graduated_words: int
 
 
 class ReviewIn(BaseModel):
@@ -136,8 +149,21 @@ class WordOut(BaseModel):
     id: UUID
     lemma: str
     status: WordStatus
-    source: str
+    source: WordSource
     freq_rank: int | None
+    # 카드가 있는 단어만 채운다.
+    level: int | None = None  # 가장 낮은 카드의 레벨
+    meaning_ko: str = ""
+    image_url: str | None = None
+
+
+class WordSet(BaseModel):
+    """단어를 순서대로 60개씩 묶은 것. 글에서 뽑은 단어는 글마다 따로 묶는다."""
+
+    source: WordSource
+    added_at: datetime | None  # 글을 넣은 시각. 글에서 뽑은 세트에만 있다.
+    offset: int  # 같은 source·added_at의 단어 가운데 이 세트가 시작하는 자리
+    statuses: list[WordStatus]
 
 
 class ImportIn(BaseModel):

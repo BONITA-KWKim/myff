@@ -1,26 +1,32 @@
+from datetime import date
+
 from fastapi import APIRouter
 from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from app.core.db import Db
 from app.core.profile import CurrentCourse, CurrentProfile, today_for
-from app.models import Card, ReviewLog, Sense, Word
-from app.schemas import TodayOut
+from app.models import Card, Course, Profile, ReviewLog, Sense, Word
+from app.schemas import CourseToday, TodayOut
 from app.services import srs
 from app.services.cards import cards_out
 
 router = APIRouter()
 
 
-@router.get("/today")
-def get_today(db: Db, profile: CurrentProfile, course: CurrentCourse) -> TodayOut:
-    today = today_for(profile)
-    start = srs.day_start(today, profile.timezone, profile.day_start_hour)
-    mine = (
+def _mine(profile: Profile, course: Course):
+    return (
         select(Card)
         .join(Card.sense)
         .join(Sense.word)
         .where(Card.user_id == profile.user_id, Word.course_id == course.id)
     )
+
+
+def _pick(db: Session, profile: Profile, course: Course, today: date):
+    """오늘 볼 복습 카드와 새 카드, 밀린 카드 수."""
+    start = srs.day_start(today, profile.timezone, profile.day_start_hour)
+    mine = _mine(profile, course)
 
     # 카드별 첫 기록이 오늘이면 오늘 처음 연 새 카드다.
     logs = db.execute(
@@ -49,10 +55,17 @@ def get_today(db: Db, profile: CurrentProfile, course: CurrentCourse) -> TodayOu
             .order_by(Card.created_at, Card.id)
             .limit(max(profile.daily_new_limit - len(started), 0))
         ).all()
+    return reviews, new, overdue
+
+
+@router.get("/today")
+def get_today(db: Db, profile: CurrentProfile, course: CurrentCourse) -> TodayOut:
+    today = today_for(profile)
+    reviews, new, overdue = _pick(db, profile, course, today)
     rework = db.scalar(
-        mine.where(Card.status == "rework").with_only_columns(
-            func.count(), maintain_column_froms=True
-        )
+        _mine(profile, course)
+        .where(Card.status == "rework")
+        .with_only_columns(func.count(), maintain_column_froms=True)
     )
 
     out = cards_out([*reviews, *new])
@@ -63,3 +76,19 @@ def get_today(db: Db, profile: CurrentProfile, course: CurrentCourse) -> TodayOu
         overdue_count=overdue,
         rework_count=rework,
     )
+
+
+@router.get("/courses")
+def get_courses(db: Db, profile: CurrentProfile) -> list[CourseToday]:
+    today = today_for(profile)
+    courses = db.scalars(
+        select(Course)
+        .where(Course.user_id == profile.user_id)
+        .order_by(Course.created_at, Course.id)
+    )
+    result = []
+    for course in courses:
+        reviews, new, _ = _pick(db, profile, course, today)
+        count = len(reviews) + len(new)
+        result.append(CourseToday(language_code=course.language_code, today_count=count))
+    return result

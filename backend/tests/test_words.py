@@ -1,10 +1,11 @@
 from uuid import uuid4
 
-from app.models import Course, Word
+from app.models import Card, Course, Media, Sense, Word
+from app.services import storage, words
 from tests.conftest import USER
 
 
-def add(db, course, lemma, freq_rank=None, status="candidate", user_id=USER):
+def add(db, course, lemma, freq_rank=None, status="candidate", user_id=USER, source="manual"):
     db.add(
         Word(
             user_id=user_id,
@@ -12,7 +13,7 @@ def add(db, course, lemma, freq_rank=None, status="candidate", user_id=USER):
             lemma=lemma,
             freq_rank=freq_rank,
             status=status,
-            source="manual",
+            source=source,
         )
     )
     db.commit()
@@ -81,3 +82,125 @@ def test_import_top_n(client, course):
 
 def test_import_nothing(client, course):
     assert client.post("/api/words/import", json={}).status_code == 422
+
+
+def sets(client):
+    return client.get("/api/words/sets").json()
+
+
+def set_lemmas(client, word_set):
+    params = {"source": word_set["source"], "offset": word_set["offset"], "limit": 60}
+    if word_set["added_at"]:
+        params["added_at"] = word_set["added_at"]
+    return lemmas(client, **params)
+
+
+def test_sets_empty(client, course):
+    assert sets(client) == []
+
+
+def test_sets_cut_and_order(client, db, course):
+    add(db, course, "mío")
+    for i in range(61):
+        status = "learning" if i == 60 else "candidate"
+        add(db, course, f"w{i:02}", i + 1, status=status, source="frequency")
+    add(db, course, "texto", source="text")
+    other = uuid4()
+    theirs = Course(user_id=other, language_code="es-ES")
+    add(db, theirs, "ajeno", 1, user_id=other, source="frequency")
+    add(db, Course(user_id=USER, language_code="fr-FR"), "autre", 1, source="frequency")
+
+    result = sets(client)
+
+    assert [(s["source"], s["offset"], len(s["statuses"])) for s in result] == [
+        ("frequency", 0, 60),
+        ("frequency", 60, 1),
+        ("text", 0, 1),
+        ("manual", 0, 1),
+    ]
+    assert result[1]["statuses"] == ["learning"]
+    assert [s["added_at"] is None for s in result] == [True, True, False, True]
+    assert set_lemmas(client, result[0]) == [f"w{i:02}" for i in range(60)]
+    assert set_lemmas(client, result[1]) == ["w60"]
+    assert not {"ajeno", "autre"} & set(lemmas(client, limit=200))
+
+
+def test_text_sets(client, db, course):
+    add(db, course, "casa")
+    client.post("/api/words/import", json={"text": "casa gato perro"})
+    client.post("/api/words/import", json={"text": "gato luna sol"})
+    db.query(Word).filter(Word.lemma == "sol").update({"status": "learning"})
+    db.commit()
+
+    result = sets(client)
+
+    assert [s["source"] for s in result] == ["text", "text", "manual"]
+    newest, oldest, manual = result
+    assert set(set_lemmas(client, newest)) == {"luna", "sol"}
+    assert set(set_lemmas(client, oldest)) == {"gato", "perro"}
+    assert set_lemmas(client, manual) == ["casa"]
+    status = {w["lemma"]: w["status"] for w in client.get("/api/words").json()}
+    assert [status[w] for w in set_lemmas(client, newest)] == newest["statuses"]
+
+
+def test_hide_fragments(client, db, course):
+    add(db, course, "l", 1, source="text")
+    add(db, course, "qu", 2, source="frequency")
+    add(db, course, "j", 3)
+    add(db, course, "s", 4, status="learning", source="text")
+
+    assert lemmas(client) == ["j", "s"]
+    assert [(s["source"], s["statuses"]) for s in sets(client)] == [
+        ("text", ["learning"]),
+        ("manual", ["candidate"]),
+    ]
+
+
+def test_fragments_not_imported(client, course):
+    assert client.post("/api/words/import", json={"text": "t qu d casa"}).json() == {"added": 1}
+    assert lemmas(client) == ["casa"]
+    assert client.post("/api/words", json={"lemma": "t"}).status_code == 201
+    assert lemmas(client) == ["casa", "t"]
+
+
+def test_polish_words_survive(client, db):
+    assert not {"w", "z"} & words.fragments("pl-PL")
+    assert "w" in words.lemmas_from_text("w domu", "pl-PL")
+    assert "w" not in words.lemmas_from_text("w domu", "es-ES")
+
+
+def test_card_info(client, db, course, make_card, monkeypatch):
+    signed = []
+    monkeypatch.setattr(
+        storage,
+        "signed_urls",
+        lambda paths: signed.append(set(paths)) or {p: f"https://files.test/{p}" for p in paths},
+    )
+
+    def image(**where):
+        return Media(user_id=USER, kind="image", **where)
+
+    first = make_card("perro", level=3)
+    first.sense.meaning_ko = ""
+    db.commit()
+    sense = Sense(user_id=USER, word=first.sense.word, definition_target="", meaning_ko="개")
+    pexels = image(source_url="https://images.pexels.com/1.jpg")
+    db.add(Card(user_id=USER, sense=sense, type="cloze", back="x", level=2, image=pexels))
+    db.commit()
+    make_card("gato", image=image(storage_path="img/gato.png"))
+    make_card("luna", image=image(storage_path="img/luna.png"))
+    add(db, course, "sol")
+
+    found = {w["lemma"]: w for w in client.get("/api/words").json()}
+
+    info = {k: (w["level"], w["meaning_ko"], w["image_url"]) for k, w in found.items()}
+    assert info == {
+        "perro": (2, "개", "https://images.pexels.com/1.jpg"),
+        "gato": (1, "뜻", "https://files.test/img/gato.png"),
+        "luna": (1, "뜻", "https://files.test/img/luna.png"),
+        "sol": (None, "", None),
+    }
+    assert signed == [{"img/gato.png", "img/luna.png"}]
+    signed.clear()
+    assert lemmas(client, q="gat") == ["gato"]
+    assert signed == [{"img/gato.png"}]

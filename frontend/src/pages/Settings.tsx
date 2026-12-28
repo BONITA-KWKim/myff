@@ -7,7 +7,7 @@ import { supabase } from "../auth";
 type Settings = Schemas["SettingsOut"];
 
 // 서버의 언어 목록과 어긋나면 빌드가 실패한다.
-const LANGUAGES: Record<NonNullable<Settings["language_code"]>, string> = {
+export const LANGUAGES: Record<NonNullable<Settings["language_code"]>, string> = {
   "en-US": "영어(미국)",
   "en-GB": "영어(영국)",
   "es-ES": "스페인어(스페인)",
@@ -36,6 +36,21 @@ const VOICES: Record<Settings["tts_voice"], string> = {
   Zephyr: "Zephyr",
 };
 
+export function useSaveSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: object) => api<Settings>("/settings", { method: "PATCH", body }),
+    onSuccess: (next) => {
+      queryClient.setQueryData(["settings"], next);
+      queryClient.invalidateQueries({ queryKey: ["courses"] });
+      // 언어를 바꾸면 전 언어의 내용이 잠깐이라도 보이지 않게 비우고 새로 부른다.
+      queryClient.resetQueries({
+        predicate: ({ queryKey: [name] }) => name !== "settings" && name !== "courses",
+      });
+    },
+  });
+}
+
 export default function Settings() {
   const queryClient = useQueryClient();
   const settings = useQuery({
@@ -43,14 +58,7 @@ export default function Settings() {
     queryFn: () => api<Settings>("/settings"),
   });
   const [languageChanged, setLanguageChanged] = useState(false);
-  const save = useMutation({
-    mutationFn: (body: object) => api<Settings>("/settings", { method: "PATCH", body }),
-    onSuccess: (next) => {
-      setLanguageChanged(next.language_code !== settings.data?.language_code);
-      queryClient.setQueryData(["settings"], next);
-      queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] !== "settings" });
-    },
-  });
+  const save = useSaveSettings();
   const backup = useMutation({
     mutationFn: async () => {
       const data = await api<object>("/export");
@@ -76,11 +84,16 @@ export default function Settings() {
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = Object.fromEntries(new FormData(e.currentTarget));
-    save.mutate({
-      ...form,
-      daily_new_limit: Number(form.daily_new_limit),
-      daily_review_limit: Number(form.daily_review_limit),
-    });
+    save.mutate(
+      {
+        ...form,
+        daily_new_limit: Number(form.daily_new_limit),
+        daily_review_limit: Number(form.daily_review_limit),
+      },
+      {
+        onSuccess: (next) => setLanguageChanged(next.language_code !== current.language_code),
+      },
+    );
   }
 
   async function logout() {
@@ -93,7 +106,12 @@ export default function Settings() {
       <h1 className="text-2xl font-bold">설정</h1>
       {!current.language_code && <p>먼저 학습 언어를 고르고 저장해 주세요.</p>}
 
-      <form onSubmit={submit} className="sheet flex flex-col gap-4">
+      {/* 메뉴에서 언어를 바꾸면 고른 값도 따라 바뀌게 새로 그린다. */}
+      <form
+        key={current.language_code}
+        onSubmit={submit}
+        className="sheet flex flex-col gap-4"
+      >
         <label className="flex flex-col gap-1.5">
           학습 언어
           <select

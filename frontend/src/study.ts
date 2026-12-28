@@ -20,3 +20,17 @@ export function nextQueue(queue: Card[], result: Schemas["ReviewOut"], today: st
   if (status !== "active" || due_on === null || due_on > today) return rest;
   return [...rest, { ...card, status, level, due_on }];
 }
+
+/** 1~7칸에 들어간 카드가 다시 나올 때까지 걸리는 날. 서버의 srs.INTERVALS와 같다. */
+export const INTERVALS = [0, 2, 4, 8, 16, 32, 64];
+
+/** 맞히면 이 카드가 어떻게 되는지 알려 주는 말. 앞면에서 한국어를 봤으면 칸이 오르지 않는다. */
+export function ifCorrect(level: number, usedKorean: boolean): string {
+  const next = usedKorean ? level : level + 1;
+  if (next > INTERVALS.length) return "맞히면 졸업해요.";
+  const days = INTERVALS[next - 1];
+  const when = days ? `${days}일 뒤에` : "오늘";
+  return usedKorean
+    ? `맞혀도 ${level}칸에 머물고 ${when} 다시 나와요.`
+    : `맞히면 ${next}칸으로 가고 ${when} 다시 나와요.`;
+}

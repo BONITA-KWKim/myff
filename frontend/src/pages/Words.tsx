@@ -1,114 +1,289 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { Link } from "react-router";
+import { useSearchParams } from "react-router";
 import { api, type Schemas } from "../api/client";
+import WordGrid, { SIZES } from "../components/WordGrid";
 
-const STATUSES = [
-  ["candidate", "후보"],
-  ["learning", "학습 중"],
-  ["graduated", "졸업"],
+type WordSet = Schemas["WordSet"];
+type Kind = WordSet["source"];
+type View = { kind: Kind; set: number; page: number; q: string };
+
+const KINDS = [
+  ["frequency", "많이 쓰는 단어", "많이 쓰는 순서대로 60개씩 묶었어요. 세트를 누르면 아래에 단어가 나옵니다."],
+  ["text", "글에서 뽑은 단어", "글 하나가 세트 하나예요. 60개가 넘으면 나누어 담습니다."],
+  ["manual", "직접 넣은 단어", "하나씩 넣은 단어를 모은 세트예요."],
 ] as const;
-const CARD_TYPES = { picture: "그림", listening: "듣기", cloze: "빈칸" };
-const PAGE = 100;
+const SET_SIZE = 60; // 서버의 세트 크기
+const SHOWN_SETS = 8;
+const SIZE_KEY = "words-size";
+
+/** 주소의 1부터 세는 번호를 0부터 세는 자리로 바꾼다. 이상한 값은 첫 자리다. */
+function toIndex(value: string | null) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 ? Math.min(n, 10_000) - 1 : 0;
+}
+
+function setName({ source, added_at, offset }: WordSet, index: number, long = false) {
+  if (source === "frequency") return `${index + 1}세트`;
+  const chunk = offset > 0 ? ` ${offset / SET_SIZE + 1}` : "";
+  if (source === "manual") return `${long ? "직접 넣은 단어" : "모음"}${chunk}`;
+  const day = new Date(added_at ?? "").toLocaleDateString("ko-KR", { month: "long", day: "numeric" });
+  return `${day}${long ? "에 넣은 글" : ""}${chunk}`;
+}
 
 export default function Words() {
-  const [status, setStatus] = useState<Schemas["WordOut"]["status"]>("candidate");
-  const [q, setQ] = useState("");
-  const [openId, setOpenId] = useState("");
+  const [params, setParams] = useSearchParams();
+  const [size, setSize] = useState(
+    () => SIZES.find((s) => s.name === localStorage.getItem(SIZE_KEY)) ?? SIZES[0],
+  );
+  const [allSets, setAllSets] = useState(false);
 
-  const words = useInfiniteQuery({
-    queryKey: ["words", status, q],
-    queryFn: ({ pageParam }) =>
-      api<Schemas["WordOut"][]>(
-        `/words?${new URLSearchParams({ status, q, offset: String(pageParam), limit: String(PAGE) })}`,
-      ),
-    initialPageParam: 0,
-    getNextPageParam: (last, pages) => (last.length === PAGE ? pages.length * PAGE : undefined),
+  const sets = useQuery({
+    queryKey: ["words", "sets"],
+    queryFn: () => api<WordSet[]>("/words/sets"),
   });
-  const list = words.data?.pages.flat() ?? [];
+  const data = sets.data ?? [];
+  const statuses = data.flatMap((s) => s.statuses);
+  const total = statuses.length;
+  const started = statuses.filter((s) => s !== "candidate").length;
+
+  const firstKind = KINDS.find(([value]) => data.some((s) => s.source === value)) ?? KINDS[0];
+  const [kind, , kindNote] = KINDS.find(([value]) => value === params.get("kind")) ?? firstKind;
+  const kindSets = data.filter((s) => s.source === kind);
+  const setIndex = Math.max(0, Math.min(toIndex(params.get("set")), kindSets.length - 1));
+  const current = kindSets[setIndex];
+  const q = params.get("q")?.trim() ?? "";
+  const pageCount = Math.ceil((current?.statuses.length ?? 0) / size.count);
+  const page = q
+    ? toIndex(params.get("page"))
+    : Math.max(0, Math.min(toIndex(params.get("page")), pageCount - 1));
+
+  const query: Record<string, string> = q
+    ? { q, offset: String(page * size.count), limit: String(size.count) }
+    : {
+        source: kind,
+        ...(current?.added_at && { added_at: current.added_at }),
+        offset: String((current?.offset ?? 0) + page * size.count),
+        limit: String(Math.min(size.count, (current?.statuses.length ?? 0) - page * size.count)),
+      };
+  const enabled = !!q || !!current;
+  const words = useQuery({
+    queryKey: ["words", query],
+    queryFn: () => api<Schemas["WordOut"][]>(`/words?${new URLSearchParams(query)}`),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+
+  /** 보던 자리를 주소에 남겨, 카드를 만들고 돌아와도 그대로 보인다. 기본값은 뺀다. */
+  function show(next: Partial<View>) {
+    const view = { kind, set: setIndex, page, q, ...next };
+    const search = new URLSearchParams();
+    if (view.kind !== firstKind[0]) search.set("kind", view.kind);
+    if (view.set) search.set("set", String(view.set + 1));
+    if (view.page) search.set("page", String(view.page + 1));
+    if (view.q) search.set("q", view.q);
+    setParams(search, { replace: true });
+  }
+
+  const shownSets =
+    kind === "frequency" && !allSets
+      ? kindSets.slice(0, Math.max(SHOWN_SETS, setIndex + 1))
+      : kindSets;
+  const learning = current?.statuses.filter((s) => s === "learning").length ?? 0;
+  const graduated = current?.statuses.filter((s) => s === "graduated").length ?? 0;
+  const lastPage = q
+    ? words.isPlaceholderData || (words.data?.length ?? 0) < size.count
+    : page >= pageCount - 1;
+  const hasPages = q ? page > 0 || !lastPage : pageCount > 1;
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="text-2xl font-bold">단어장</h1>
-      <AddWords />
+      <section className="band -mt-5 pt-7 pb-8">
+        <h1 className="text-[30px] leading-tight font-bold tracking-tight sm:text-[34px]">
+          {!sets.data
+            ? "단어장"
+            : total === 0
+              ? "단어장이 비어 있어요"
+              : `${total.toLocaleString()}개 가운데 ${started.toLocaleString()}개`}
+        </h1>
+        {sets.isPending && <p role="status">불러오는 중…</p>}
+        {sets.isError && <p role="alert">{sets.error.message}</p>}
+        {sets.data && (
+          <>
+            <p className="mt-1 text-[15px] text-on-accent-muted">{kindNote}</p>
+            <div className="mt-4 flex flex-wrap gap-x-5">
+              {KINDS.map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  className="min-h-11 cursor-pointer text-on-accent-muted aria-pressed:font-bold aria-pressed:text-on-accent aria-pressed:shadow-[inset_0_-2px_var(--color-mist)]"
+                  aria-pressed={value === kind}
+                  onClick={() => show({ kind: value, set: 0, page: 0, q: "" })}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {kindSets.length === 0 && (
+              <p className="mt-4">아직 세트가 없어요. 아래 ‘단어 넣기’를 열어 넣어 주세요.</p>
+            )}
+            <div
+              className={`mt-4 grid gap-2 sm:gap-2.5 ${kind === "frequency" ? "grid-cols-4 sm:grid-cols-8" : "grid-cols-3 sm:grid-cols-5"}`}
+            >
+              {shownSets.map((set, i) => {
+                const done = set.statuses.filter((s) => s !== "candidate").length;
+                return (
+                  <button
+                    key={`${set.added_at}-${set.offset}`}
+                    type="button"
+                    className="group flex min-h-11 min-w-0 cursor-pointer flex-col rounded-md bg-slot px-1.5 pt-1.5 pb-1 text-left text-[13px] leading-snug aria-pressed:bg-mist aria-pressed:text-ink sm:px-2 sm:pt-2 sm:text-sm"
+                    aria-pressed={i === setIndex}
+                    aria-label={`${setName(set, i)}, ${set.statuses.length}개 가운데 ${done}개`}
+                    onClick={() => show({ set: i, page: 0, q: "" })}
+                  >
+                    <span className="mb-1.5 grid w-full grid-cols-10 gap-[1.5px]">
+                      {set.statuses.map((status, n) => (
+                        <span
+                          key={n}
+                          className={`aspect-square rounded-[1px] ${
+                            status === "candidate"
+                              ? "bg-on-accent/15 group-aria-pressed:bg-sage-light"
+                              : status === "learning"
+                                ? "bg-sage group-aria-pressed:bg-jade"
+                                : "bg-sheet group-aria-pressed:bg-accent"
+                          }`}
+                        />
+                      ))}
+                    </span>
+                    <span className="whitespace-nowrap">{setName(set, i)}</span>
+                    <span className="text-on-accent-muted tabular-nums group-aria-pressed:text-muted max-sm:hidden">
+                      {done}/{set.statuses.length}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {kind === "frequency" && kindSets.length > SHOWN_SETS && (
+              <button
+                type="button"
+                className="mt-2 min-h-11 cursor-pointer underline underline-offset-4"
+                onClick={() => setAllSets(!allSets)}
+              >
+                {allSets ? "세트 접기" : `세트 ${kindSets.length}개 모두 보기`}
+              </button>
+            )}
+          </>
+        )}
+      </section>
 
-      <div className="grid grid-cols-3 gap-2">
-        {STATUSES.map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            className={`btn ${status === value ? "btn-primary" : ""}`}
-            aria-pressed={status === value}
-            onClick={() => setStatus(value)}
-          >
-            {label}
-          </button>
-        ))}
+      {!sets.isPending && <AddWords defaultOpen={sets.isSuccess && total === 0} />}
+
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0">
+          {q ? (
+            <>
+              <h2 className="text-xl font-bold wrap-anywhere">‘{q}’ 찾은 결과</h2>
+              <button
+                type="button"
+                className="min-h-11 cursor-pointer underline underline-offset-4"
+                onClick={() => show({ q: "", page: 0 })}
+              >
+                세트로 돌아가기
+              </button>
+            </>
+          ) : (
+            current && (
+              <>
+                <h2 className="text-xl font-bold">{setName(current, setIndex, true)}</h2>
+                <p className="text-[15px] text-muted">
+                  {current.statuses.length}개 가운데 학습 중 {learning}개, 졸업 {graduated}개
+                </p>
+              </>
+            )
+          )}
+        </div>
+        <div role="group" aria-label="한 화면에" className="flex items-center gap-1 text-[15px] text-muted">
+          <span className="mr-2">한 화면에</span>
+          {SIZES.map((s) => (
+            <button
+              key={s.name}
+              type="button"
+              className={`btn px-3! tabular-nums ${s === size ? "btn-primary" : ""}`}
+              aria-pressed={s === size}
+              onClick={() => {
+                localStorage.setItem(SIZE_KEY, s.name);
+                setSize(s);
+                show({ page: 0 });
+              }}
+            >
+              {s.name}
+            </button>
+          ))}
+        </div>
       </div>
 
+      {/* key: 검색을 그만두면 입력칸도 비운다. */}
       <form
+        key={q}
         role="search"
-        className="flex items-end gap-2"
+        className="flex gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          setQ(String(new FormData(e.currentTarget).get("q")).trim());
+          show({ q: String(new FormData(e.currentTarget).get("q")).trim(), page: 0 });
         }}
       >
-        <label className="flex min-w-0 flex-1 flex-col gap-1.5">
-          단어 검색
-          <input className="field" type="search" name="q" autoCapitalize="none" />
-        </label>
+        <input
+          className="field min-w-0 flex-1"
+          type="search"
+          name="q"
+          aria-label="단어 검색"
+          placeholder="단어 검색"
+          defaultValue={q}
+          autoCapitalize="none"
+        />
         <button className="btn">찾기</button>
       </form>
 
-      {words.isPending && <p role="status">불러오는 중…</p>}
+      {enabled && words.isPending && <p role="status">불러오는 중…</p>}
       {words.isError && (
         <p role="alert" className="text-wrong">
           {words.error.message}
         </p>
       )}
-      {words.isSuccess && list.length === 0 && <p className="text-muted">단어가 없습니다.</p>}
+      {enabled && words.data?.length === 0 && <p className="text-muted">단어가 없습니다.</p>}
+      {enabled && words.data && <WordGrid words={words.data} size={size} />}
 
-      <ul className="flex flex-col gap-2">
-        {list.map((word) => (
-          <li key={word.id} className="sheet p-3!">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="font-medium break-words">{word.lemma}</p>
-                {word.freq_rank !== null && (
-                  <p className="text-sm text-muted">빈도 {word.freq_rank.toLocaleString()}위</p>
-                )}
-              </div>
-              {word.status === "candidate" ? (
-                <Link className="btn shrink-0" to={`/cards/new?word=${encodeURIComponent(word.lemma)}`}>
-                  카드 만들기
-                </Link>
-              ) : (
-                <button
-                  type="button"
-                  className="btn shrink-0"
-                  aria-expanded={openId === word.id}
-                  aria-label={`${word.lemma} 카드 보기`}
-                  onClick={() => setOpenId(openId === word.id ? "" : word.id)}
-                >
-                  카드 보기
-                </button>
-              )}
-            </div>
-            {openId === word.id && <WordCards wordId={word.id} />}
-          </li>
-        ))}
-      </ul>
-
-      {words.hasNextPage && (
-        <button
-          type="button"
-          className="btn"
-          disabled={words.isFetchingNextPage}
-          onClick={() => words.fetchNextPage()}
-        >
-          {words.isFetchingNextPage ? "불러오는 중…" : "더 보기"}
-        </button>
+      {enabled && hasPages && (
+        <nav aria-label="페이지" className="flex justify-center gap-0.5 sm:gap-1">
+          <button
+            type="button"
+            className={PAGE_BUTTON}
+            disabled={page === 0}
+            onClick={() => show({ page: page - 1 })}
+          >
+            이전
+          </button>
+          {!q &&
+            Array.from({ length: pageCount }, (_, i) => (
+              <button
+                key={i}
+                type="button"
+                className={PAGE_BUTTON}
+                aria-current={i === page ? "page" : undefined}
+                onClick={() => show({ page: i })}
+              >
+                {i + 1}
+              </button>
+            ))}
+          <button
+            type="button"
+            className={PAGE_BUTTON}
+            disabled={lastPage}
+            onClick={() => show({ page: page + 1 })}
+          >
+            다음
+          </button>
+        </nav>
       )}
 
       <p className="text-xs text-muted">단어 빈도 자료: wordfreq (CC BY-SA 4.0)</p>
@@ -116,43 +291,12 @@ export default function Words() {
   );
 }
 
-function WordCards({ wordId }: { wordId: string }) {
-  const cards = useQuery({
-    queryKey: ["cards", { wordId }],
-    queryFn: () => api<Schemas["CardOut"][]>(`/cards?word_id=${wordId}`),
-  });
+const PAGE_BUTTON =
+  "min-h-11 min-w-11 cursor-pointer rounded-md px-2.5 tabular-nums aria-[current=page]:bg-accent aria-[current=page]:font-bold aria-[current=page]:text-on-accent disabled:cursor-default disabled:opacity-40";
 
-  if (cards.isPending) return <p role="status">불러오는 중…</p>;
-  if (cards.isError)
-    return (
-      <p role="alert" className="text-wrong">
-        {cards.error.message}
-      </p>
-    );
-  if (cards.data.length === 0) return <p className="text-muted">카드가 없습니다.</p>;
-
-  return (
-    <ul className="mt-2 border-t border-line">
-      {cards.data.map((card) => (
-        <li key={card.id}>
-          <Link className="flex min-h-11 flex-wrap items-center gap-x-3 underline" to={`/cards/${card.id}`}>
-            <span>{CARD_TYPES[card.type]} 카드</span>
-            <span>레벨 {card.level}</span>
-            <span>
-              {card.status === "graduated"
-                ? "졸업"
-                : card.status === "rework"
-                  ? "고치기 필요"
-                  : `다음 복습 ${card.due_on ?? "미정"}`}
-            </span>
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function AddWords() {
+function AddWords({ defaultOpen }: { defaultOpen: boolean }) {
+  // 단어를 넣고 나서도 접히지 않게 처음 값만 쓴다.
+  const [initialOpen] = useState(defaultOpen);
   const queryClient = useQueryClient();
   const add = useMutation({
     mutationFn: ({ path, body }: { path: string; body: object }) =>
@@ -170,9 +314,9 @@ function AddWords() {
   }
 
   return (
-    <details className="sheet">
+    <details className="sheet py-1!" open={initialOpen}>
       <summary className="min-h-11 cursor-pointer content-center font-medium">단어 넣기</summary>
-      <div className="mt-3 flex flex-col gap-5">
+      <div className="mt-3 flex flex-col gap-5 pb-4">
         <form className="flex items-end gap-2" onSubmit={(e) => submit(e, "/words")}>
           <label className="flex min-w-0 flex-1 flex-col gap-1.5">
             단어 하나

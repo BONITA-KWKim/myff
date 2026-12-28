@@ -1,20 +1,32 @@
 """단어 뽑기, 기본형, 빈도. 단어 자르기가 필요한 언어는 줄이나 띄어쓰기로만 나눈다."""
 
+from collections.abc import Collection
 from functools import lru_cache
+from uuid import UUID
 
 import simplemma
 import wordfreq
-from sqlalchemy import select
+from sqlalchemy import Select, and_, select
 from sqlalchemy.orm import Session
 
-from app.models import Course, Word
+from app.models import Card, Course, Media, Sense, Word
+from app.services import storage
 
 UNSEGMENTED = {"ja", "zh"}
+# 단어 목록과 세트가 함께 쓰는 순서
+ORDER = (Word.freq_rank.asc().nulls_last(), Word.lemma)
 
 
 def _lang(language_code: str) -> str:
     lang = language_code.split("-")[0]
     return "zh" if lang == "cmn" else lang
+
+
+def fragments(language_code: str) -> set[str]:
+    """글을 자를 때 생기는 조각(l', qu', j' 따위)."""
+    found = {*"bcdfghjklmnpqrstvwxz", "qu"}
+    # 폴란드어의 w, z는 진짜 단어다.
+    return found - {"w", "z"} if _lang(language_code) == "pl" else found
 
 
 @lru_cache(maxsize=2)
@@ -27,9 +39,14 @@ def freq_rank(lemma: str, language_code: str) -> int | None:
 
 
 def _lemmas(tokens: list[str], lang: str) -> list[str]:
-    """기본형으로 합치고, 글자가 없는 것(숫자·기호)과 중복을 뺀다. 나온 순서는 지킨다."""
+    """기본형으로 합치고, 글자가 없는 것(숫자·기호)과 조각, 중복을 뺀다. 나온 순서는 지킨다."""
     found = (t if lang in UNSEGMENTED else simplemma.lemmatize(t, lang) for t in tokens)
-    return list(dict.fromkeys(w for w in found if any(c.isalpha() for c in w) and len(w) <= 100))
+    skip = fragments(lang)
+    return list(
+        dict.fromkeys(
+            w for w in found if any(c.isalpha() for c in w) and len(w) <= 100 and w not in skip
+        )
+    )
 
 
 def lemmas_from_text(text: str, language_code: str) -> list[str]:
@@ -40,6 +57,39 @@ def lemmas_from_text(text: str, language_code: str) -> list[str]:
 def top_lemmas(n: int, language_code: str) -> list[str]:
     lang = _lang(language_code)
     return _lemmas(wordfreq.top_n_list(lang, n), lang)
+
+
+def visible(course: Course, *columns) -> Select:
+    """지금 언어의 단어. 예전에 저장된 조각은 배우는 중이거나 직접 넣은 것만 보여 준다."""
+    hidden = and_(
+        Word.lemma.in_(fragments(course.language_code)),
+        Word.status == "candidate",
+        Word.source != "manual",
+    )
+    return select(*columns).where(Word.course_id == course.id, ~hidden)
+
+
+def card_info(db: Session, word_ids: Collection[UUID]) -> dict[UUID, dict]:
+    """카드가 있는 단어의 level·meaning_ko·image_url. 이미지 주소는 한 번에 만든다."""
+    rows = db.execute(
+        select(Sense.word_id, Card.level, Sense.meaning_ko, Media.source_url, Media.storage_path)
+        .select_from(Card)
+        .join(Card.sense)
+        .outerjoin(Card.image)
+        .where(Sense.word_id.in_(word_ids))
+        .order_by(Card.created_at, Card.id)
+    )
+    info, images = {}, {}
+    for word_id, level, meaning_ko, source_url, path in rows:
+        item = info.setdefault(word_id, {"level": level, "meaning_ko": ""})
+        item["level"] = min(item["level"], level)
+        item["meaning_ko"] = item["meaning_ko"] or meaning_ko
+        if source_url or path:
+            images.setdefault(word_id, (source_url, path))
+    urls = storage.signed_urls({path for source_url, path in images.values() if not source_url})
+    for word_id, (source_url, path) in images.items():
+        info[word_id]["image_url"] = source_url or urls.get(path)
+    return info
 
 
 def get_or_create(db: Session, course: Course, lemma: str, source: str = "manual") -> Word:

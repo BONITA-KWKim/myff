@@ -1,16 +1,48 @@
-from typing import Annotated
+from collections import defaultdict
+from datetime import datetime
+from typing import Annotated, get_args
 
 from fastapi import APIRouter, HTTPException, Query
-from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.core.db import Db
 from app.core.profile import CurrentCourse
 from app.models import Word
-from app.schemas import ImportIn, ImportOut, WordIn, WordOut, WordStatus
+from app.schemas import (
+    ImportIn,
+    ImportOut,
+    WordIn,
+    WordOut,
+    WordSet,
+    WordSource,
+    WordStatus,
+)
 from app.services import words
 
 router = APIRouter()
+
+SET_SIZE = 60
+
+
+@router.get("/words/sets")
+def list_word_sets(db: Db, course: CurrentCourse) -> list[WordSet]:
+    query = words.visible(course, Word.source, Word.created_at, Word.status)
+    groups = defaultdict(list)
+    for source, created_at, status in db.execute(query.order_by(*words.ORDER)):
+        # 글 하나에서 뽑은 단어는 한 트랜잭션에 저장돼 created_at이 같다.
+        groups[source, created_at if source == "text" else None].append(status)
+    keys = sorted(groups, key=lambda k: k[1].timestamp() if k[1] else 0, reverse=True)
+    keys.sort(key=lambda k: get_args(WordSource).index(k[0]))
+    return [
+        WordSet(
+            source=source,
+            added_at=added_at,
+            offset=offset,
+            statuses=groups[source, added_at][offset : offset + SET_SIZE],
+        )
+        for source, added_at in keys
+        for offset in range(0, len(groups[source, added_at]), SET_SIZE)
+    ]
 
 
 @router.get("/words")
@@ -19,16 +51,23 @@ def list_words(
     course: CurrentCourse,
     status: WordStatus | None = None,
     q: str = "",
+    source: WordSource | None = None,
+    added_at: datetime | None = None,
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=200)] = 100,
 ) -> list[WordOut]:
-    query = select(Word).where(Word.course_id == course.id)
+    query = words.visible(course, Word)
     if status:
         query = query.where(Word.status == status)
     if q:
         query = query.where(Word.lemma.icontains(q, autoescape=True))
-    query = query.order_by(Word.freq_rank.asc().nulls_last(), Word.lemma)
-    return db.scalars(query.offset(offset).limit(limit)).all()
+    if source:
+        query = query.where(Word.source == source)
+    if added_at:
+        query = query.where(Word.created_at == added_at)
+    found = db.scalars(query.order_by(*words.ORDER).offset(offset).limit(limit)).all()
+    info = words.card_info(db, [w.id for w in found])
+    return [WordOut.model_validate(w).model_copy(update=info.get(w.id)) for w in found]
 
 
 @router.post("/words", status_code=201)

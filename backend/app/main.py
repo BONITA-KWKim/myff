@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, Response
 
-from app.api import cards, media, reviews, settings, today, words
+from app.api import cards, media, reviews, settings, stats, today, words
 from app.core.auth import current_user
 from app.core.config import ROOT
 from app.core.config import settings as env
@@ -25,7 +25,7 @@ app.add_middleware(GZipMiddleware)
 
 # 모든 API에 로그인을 요구한다. 새 API를 추가해도 빠뜨리지 않도록 한곳에서 건다.
 api = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
-for module in (today, reviews, cards, words, media, settings):
+for module in (today, reviews, cards, words, media, settings, stats):
     api.include_router(module.router)
 app.include_router(api)
 

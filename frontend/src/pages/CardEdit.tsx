@@ -92,7 +92,7 @@ function EditForm({ card }: { card: Schemas["CardOut"] }) {
       </p>
       {card.status === "rework" && (
         <p className="sheet">
-          여러 번 틀려서 쉬고 있는 카드입니다. 고쳐서 저장하면 레벨 1부터 다시 시작합니다.
+          여러 번 틀려서 쉬고 있는 카드입니다. 고쳐서 저장하면 1칸부터 다시 시작합니다.
         </p>
       )}
 

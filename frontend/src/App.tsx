@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Navigate, NavLink, Outlet, Route, Routes, useLocation } from "react-router";
 import { api, type Schemas } from "./api/client";
 import { useSession } from "./auth";
@@ -6,7 +6,7 @@ import CardEdit from "./pages/CardEdit";
 import CardNew from "./pages/CardNew";
 import Login from "./pages/Login";
 import ResetPassword from "./pages/ResetPassword";
-import Settings from "./pages/Settings";
+import Settings, { LANGUAGES, useSaveSettings } from "./pages/Settings";
 import Today from "./pages/Today";
 import Words from "./pages/Words";
 
@@ -46,22 +46,65 @@ function Layout() {
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-3xl flex-col">
-      <main className="flex-1 p-5 pb-24 sm:order-2 sm:pb-5">
+    <div className="mx-auto flex min-h-dvh max-w-[820px] flex-col">
+      <header className="sm:band sm:flex sm:items-center sm:justify-between sm:px-5">
+        <nav className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-4 border-t border-line bg-sheet pb-[env(safe-area-inset-bottom)] sm:static sm:flex sm:gap-7 sm:border-0 sm:bg-transparent">
+          {MENU.map(([to, label]) => (
+            <NavLink
+              key={to}
+              to={to}
+              end
+              className="flex min-h-14 items-center justify-center text-sm text-muted aria-[current=page]:font-bold aria-[current=page]:text-accent sm:text-[15px] sm:text-on-accent-muted sm:aria-[current=page]:text-on-accent sm:aria-[current=page]:shadow-[inset_0_-3px_var(--color-mist)]"
+            >
+              {label}
+            </NavLink>
+          ))}
+        </nav>
+        <LanguageSwitch current={settings.data.language_code} />
+      </header>
+      {/* 언어를 바꾸면 풀던 카드나 쓰던 카드가 다른 언어에 섞이지 않게 화면을 새로 연다. */}
+      <main
+        key={pathname === "/settings" ? pathname : settings.data.language_code}
+        className="flex-1 p-5 pb-24 sm:pb-5"
+      >
         <Outlet />
       </main>
-      <nav className="fixed inset-x-0 bottom-0 grid grid-cols-4 border-t border-line bg-sheet pb-[env(safe-area-inset-bottom)] sm:static sm:order-1 sm:flex sm:gap-6 sm:border-t-0 sm:border-b sm:bg-transparent sm:px-5">
-        {MENU.map(([to, label]) => (
-          <NavLink
-            key={to}
-            to={to}
-            end
-            className="flex min-h-14 items-center justify-center text-sm text-muted aria-[current=page]:font-bold aria-[current=page]:text-accent"
-          >
-            {label}
-          </NavLink>
-        ))}
-      </nav>
+    </div>
+  );
+}
+
+/** 배우는 언어가 둘 이상일 때만 보인다. 숫자는 그 언어로 오늘 볼 카드 수다. */
+function LanguageSwitch({ current }: { current: Schemas["SettingsOut"]["language_code"] }) {
+  const { pathname } = useLocation();
+  // 카드를 만들거나 복습하고 나오면 수가 바뀌므로 화면을 옮길 때마다 새로 센다.
+  const courses = useQuery({
+    queryKey: ["courses", pathname],
+    queryFn: () => api<Schemas["CourseToday"][]>("/courses"),
+    placeholderData: keepPreviousData,
+  });
+  const save = useSaveSettings();
+
+  if (!courses.data || courses.data.length < 2) return null;
+  return (
+    <div className="max-sm:band flex flex-wrap items-center justify-center gap-1 py-1.5">
+      {save.isError && (
+        <p role="alert" className="w-full text-center text-sm sm:w-auto">
+          {save.error.message}
+        </p>
+      )}
+      {courses.data.map(({ language_code, today_count }) => (
+        <button
+          key={language_code}
+          type="button"
+          aria-pressed={language_code === current}
+          disabled={save.isPending}
+          className="min-h-11 cursor-pointer rounded-full px-3.5 text-[15px] tabular-nums text-on-accent-muted aria-pressed:bg-mist aria-pressed:font-bold aria-pressed:text-ink"
+          onClick={() => language_code !== current && save.mutate({ language_code })}
+        >
+          {LANGUAGES[language_code].split("(")[0]}
+          {today_count > 0 && ` ${today_count}`}
+        </button>
+      ))}
     </div>
   );
 }

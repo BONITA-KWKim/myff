@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/courses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Courses */
+        get: operations["get_courses_api_courses_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reviews": {
         parameters: {
             query?: never;
@@ -89,6 +106,23 @@ export interface paths {
         head?: never;
         /** Update Card */
         patch: operations["update_card_api_cards__card_id__patch"];
+        trace?: never;
+    };
+    "/api/words/sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Word Sets */
+        get: operations["list_word_sets_api_words_sets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/words": {
@@ -229,6 +263,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Stats */
+        get: operations["get_stats_api_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -359,6 +410,16 @@ export interface components {
             /** Meaning Ko */
             meaning_ko?: string | null;
         };
+        /** CourseToday */
+        CourseToday: {
+            /**
+             * Language Code
+             * @enum {string}
+             */
+            language_code: "en-US" | "en-GB" | "es-ES" | "es-US" | "fr-FR" | "de-DE" | "it-IT" | "pt-BR" | "nl-NL" | "pl-PL" | "ru-RU" | "sv-SE" | "tr-TR" | "id-ID" | "ja-JP" | "cmn-CN";
+            /** Today Count */
+            today_count: number;
+        };
         /** DraftIn */
         DraftIn: {
             /** Word */
@@ -481,6 +542,17 @@ export interface components {
             /** Daily Review Limit */
             daily_review_limit?: number | null;
         };
+        /** StatsOut */
+        StatsOut: {
+            /** Levels */
+            levels: number[];
+            /** Upcoming */
+            upcoming: number[];
+            /** History */
+            history: number[];
+            /** Graduated Words */
+            graduated_words: number;
+        };
         /** TodayOut */
         TodayOut: {
             /**
@@ -529,10 +601,39 @@ export interface components {
              * @enum {string}
              */
             status: "candidate" | "learning" | "graduated";
-            /** Source */
-            source: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "frequency" | "text" | "manual";
             /** Freq Rank */
             freq_rank: number | null;
+            /** Level */
+            level?: number | null;
+            /**
+             * Meaning Ko
+             * @default
+             */
+            meaning_ko: string;
+            /** Image Url */
+            image_url?: string | null;
+        };
+        /**
+         * WordSet
+         * @description 단어를 순서대로 60개씩 묶은 것. 글에서 뽑은 단어는 글마다 따로 묶는다.
+         */
+        WordSet: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "frequency" | "text" | "manual";
+            /** Added At */
+            added_at: string | null;
+            /** Offset */
+            offset: number;
+            /** Statuses */
+            statuses: ("candidate" | "learning" | "graduated")[];
         };
     };
     responses: never;
@@ -559,6 +660,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TodayOut"];
+                };
+            };
+        };
+    };
+    get_courses_api_courses_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseToday"][];
                 };
             };
         };
@@ -760,11 +881,33 @@ export interface operations {
             };
         };
     };
+    list_word_sets_api_words_sets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WordSet"][];
+                };
+            };
+        };
+    };
     list_words_api_words_get: {
         parameters: {
             query?: {
                 status?: ("candidate" | "learning" | "graduated") | null;
                 q?: string;
+                source?: ("frequency" | "text" | "manual") | null;
+                added_at?: string | null;
                 offset?: number;
                 limit?: number;
             };
@@ -1063,6 +1206,26 @@ export interface operations {
                             [key: string]: unknown;
                         }[];
                     };
+                };
+            };
+        };
+    };
+    get_stats_api_stats_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatsOut"];
                 };
             };
         };

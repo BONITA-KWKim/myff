@@ -1,38 +1,37 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
-  --color-paper: #e9edf0; /* 바탕 */
+  --font-sans: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --font-word: "Literata", "Iowan Old Style", Georgia, serif; /* 배우는 언어 */
+  --color-paper: #ffffff; /* 바탕 */
   --color-sheet: #ffffff; /* 카드·입력칸 */
-  --color-ink: #16212b;
-  --color-muted: #55636f;
-  --color-line: #c5ced5;
-  --color-accent: #0f5c73;
-  --color-on-accent: #ffffff;
-  --color-correct: #1c6b43;
-  --color-wrong: #a93226;
+  --color-soft: #edf4f1; /* 빈 칸 */
+  --color-ink: #14302c;
+  --color-muted: #55706a;
+  --color-line: #d3e1db;
+  --color-accent: #123b36; /* 짙은 띠·주요 버튼 */
+  --color-on-accent: #eaf5f0;
+  --color-on-accent-muted: #a9cdb8;
+  --color-slot: #0b2a26; /* 짙은 띠 안의 칸 */
+  --color-mist: #e4eeea; /* 짙은 띠 위의 강조 */
+  --color-jade: #3e8e7e;
+  --color-sage: #8fc0a9;
+  --color-sage-light: #c9dfd3;
+  --color-correct: #2f7a6b;
+  --color-wrong: #a6483a;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-paper: #10171d;
-    --color-sheet: #1b252d;
-    --color-ink: #e8eef2;
-    --color-muted: #9fadb8;
-    --color-line: #36444f;
-    --color-accent: #7cc4da;
-    --color-on-accent: #0c1a20;
-    --color-correct: #7fcf9f;
-    --color-wrong: #f0988d;
-  }
+/* 기기가 다크 모드여도 같은 색으로 보인다. */
+:root {
+  color-scheme: light;
 }
 
 @layer base {
   body {
-    @apply bg-paper font-sans text-ink antialiased;
+    @apply bg-paper font-sans break-keep wrap-break-word text-ink antialiased;
   }
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-accent;
+    @apply outline-2 outline-offset-2 outline-jade;
   }
 }
 
@@ -50,4 +49,14 @@
 
 @utility sheet {
   @apply rounded-lg border border-line bg-sheet p-5;
+}
+
+/* 화면 끝까지 이어지는 짙은 띠. 가운데 칸 안에 두어도 좌우로 색이 이어진다. */
+@utility band {
+  @apply bg-accent text-on-accent;
+  box-shadow: 0 0 0 100vmax var(--color-accent);
+  clip-path: inset(-1px -100vmax); /* 1px은 띠와 띠 사이의 틈을 메운다 */
+  & :focus-visible {
+    @apply outline-mist;
+  }
 }

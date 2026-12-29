@@ -48,6 +48,7 @@ export default function WordGrid({ words, size }: { words: Word[]; size: (typeof
               <Link
                 className={`${tile} bg-soft text-muted`}
                 to={`/cards/new?word=${encodeURIComponent(word.lemma)}`}
+                state={{ wordId: word.id }}
                 aria-label={`${word.lemma} 카드 만들기`}
               >
                 <span lang={lang} className={`${lemma} font-medium`}>

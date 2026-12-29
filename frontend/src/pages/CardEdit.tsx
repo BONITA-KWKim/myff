@@ -45,10 +45,9 @@ function EditForm({ card }: { card: Schemas["CardOut"] }) {
     meaning_ko: card.meaning_ko,
     personal_note: card.personal_note,
   });
+  // 주소를 못 받았어도 이미지는 있다. 없는 것으로 보면 저장할 때 지워진다.
   const [image, setImage] = useState(
-    card.image_media_id && card.image_url
-      ? { id: card.image_media_id, url: card.image_url }
-      : null,
+    card.image_media_id ? { id: card.image_media_id, url: card.image_url ?? "" } : null,
   );
   const saved = { front: card.front_parts, back: card.back_parts };
   const [sides, setSides] = useState(saved);
@@ -78,11 +77,24 @@ function EditForm({ card }: { card: Schemas["CardOut"] }) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["today"] });
       queryClient.invalidateQueries({ queryKey: ["cards"] });
-      // 주소로 바로 들어온 경우에는 돌아갈 화면이 없다.
-      if (key === "default") navigate("/words");
-      else navigate(-1);
+      leave();
     },
   });
+
+  const remove = useMutation({
+    mutationFn: () => api(`/cards/${card.id}`, { method: "DELETE" }),
+    onSuccess: () => {
+      // 뺀 카드가 목록에 잠깐이라도 다시 보이지 않게 비운다.
+      queryClient.removeQueries({ queryKey: ["cards"] });
+      leave();
+    },
+  });
+
+  function leave() {
+    // 주소로 바로 들어온 경우에는 돌아갈 화면이 없다.
+    if (key === "default") navigate("/words");
+    else navigate(-1);
+  }
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -165,14 +177,24 @@ function EditForm({ card }: { card: Schemas["CardOut"] }) {
         <input {...input("personal_note")} />
       </label>
 
-      {save.isError && (
+      {(save.isError || remove.isError) && (
         <p role="alert" className="text-sm text-wrong">
-          {save.error.message}
+          {(save.error ?? remove.error)?.message}
         </p>
       )}
       {save.isPending && <p role="status">저장하는 중…</p>}
-      <button className="btn btn-primary" disabled={save.isPending || savingImage}>
+      <button className="btn btn-primary" disabled={save.isPending || remove.isPending || savingImage}>
         저장
+      </button>
+      <button
+        type="button"
+        className="btn"
+        disabled={save.isPending || remove.isPending}
+        onClick={() => {
+          if (confirm("이 카드를 뺄까요? 되돌릴 수 없습니다.")) remove.mutate();
+        }}
+      >
+        카드 빼기
       </button>
     </form>
   );

@@ -118,7 +118,11 @@ export interface paths {
         get: operations["get_card_api_cards__card_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Remove Card
+         * @description 복습 기록은 지우지 않으므로 카드도 남기고 상태만 바꾼다.
+         */
+        delete: operations["remove_card_api_cards__card_id__delete"];
         options?: never;
         head?: never;
         /** Update Card */
@@ -155,6 +159,26 @@ export interface paths {
         /** Add Word */
         post: operations["add_word_api_words_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/words/{word_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Word
+         * @description 뺀 카드와 복습 기록이 딸려 있을 수 있어 지우지 않고 상태만 바꾼다.
+         */
+        delete: operations["remove_word_api_words__word_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -339,6 +363,11 @@ export interface components {
          * @description 같은 내용으로 cards에 적은 조합마다 카드를 한 장씩 만든다.
          */
         CardCreate: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id?: string;
             /** Word */
             word: string;
             /**
@@ -401,13 +430,11 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "new" | "active" | "graduated" | "rework";
+            status: "new" | "active" | "graduated" | "rework" | "removed";
             /** Level */
             level: number;
             /** Due On */
             due_on: string | null;
-            /** Lapses */
-            lapses: number;
             /** Word */
             word: string;
             /** Part Of Speech */
@@ -470,15 +497,13 @@ export interface components {
             /** Meaning Ko */
             meaning_ko?: string | null;
         };
-        /** CourseToday */
-        CourseToday: {
+        /** CourseOut */
+        CourseOut: {
             /**
              * Language Code
              * @enum {string}
              */
             language_code: "en-US" | "en-GB" | "es-ES" | "es-US" | "fr-FR" | "de-DE" | "it-IT" | "pt-BR" | "nl-NL" | "pl-PL" | "ru-RU" | "sv-SE" | "tr-TR" | "id-ID" | "ja-JP" | "cmn-CN";
-            /** Today Count */
-            today_count: number;
             /** Hidden */
             hidden: boolean;
         };
@@ -580,7 +605,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "new" | "active" | "graduated" | "rework";
+            status: "new" | "active" | "graduated" | "rework" | "removed";
             /** Level */
             level: number;
             /** Due On */
@@ -753,7 +778,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CourseToday"][];
+                    "application/json": components["schemas"]["CourseOut"][];
                 };
             };
         };
@@ -779,7 +804,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CourseToday"][];
+                    "application/json": components["schemas"]["CourseOut"][];
                 };
             };
             /** @description Validation Error */
@@ -863,7 +888,7 @@ export interface operations {
         parameters: {
             query?: {
                 word_id?: string | null;
-                status?: ("new" | "active" | "graduated" | "rework") | null;
+                status?: ("new" | "active" | "graduated" | "rework" | "removed") | null;
             };
             header?: never;
             path?: never;
@@ -955,6 +980,37 @@ export interface operations {
             };
         };
     };
+    remove_card_api_cards__card_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_card_api_cards__card_id__patch: {
         parameters: {
             query?: never;
@@ -1013,7 +1069,6 @@ export interface operations {
     list_words_api_words_get: {
         parameters: {
             query?: {
-                status?: ("candidate" | "learning" | "graduated") | null;
                 q?: string;
                 source?: ("frequency" | "text" | "manual") | null;
                 added_at?: string | null;
@@ -1066,6 +1121,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WordOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_word_api_words__word_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                word_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

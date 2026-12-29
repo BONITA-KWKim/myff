@@ -44,7 +44,7 @@ class Profile(Base):
     daily_review_limit: Mapped[int] = mapped_column(default=100)
     day_start_hour: Mapped[int] = mapped_column(default=4)
 
-    course: Mapped[Course | None] = relationship()
+    course: Mapped[Course | None] = relationship(lazy="joined")
 
 
 class Word(Base):
@@ -70,7 +70,7 @@ class Sense(Base):
     meaning_ko: Mapped[str]
     domain: Mapped[str | None]  # 비어 있으면 일반 뜻
 
-    word: Mapped[Word] = relationship(back_populates="senses", lazy="selectin")
+    word: Mapped[Word] = relationship(back_populates="senses", lazy="joined")
     cards: Mapped[list[Card]] = relationship(back_populates="sense")
 
 
@@ -106,11 +106,12 @@ class Card(Base):
     due_on: Mapped[date | None]
     lapses: Mapped[int] = mapped_column(default=0)
 
-    sense: Mapped[Sense] = relationship(back_populates="cards", lazy="selectin")
-    image: Mapped[Media | None] = relationship(foreign_keys=image_media_id, lazy="selectin")
-    word_audio: Mapped[Media | None] = relationship(foreign_keys=word_audio_id, lazy="selectin")
+    # DB를 오가는 횟수를 줄이려고 카드에 딸린 것을 한 번에 읽는다.
+    sense: Mapped[Sense] = relationship(back_populates="cards", lazy="joined")
+    image: Mapped[Media | None] = relationship(foreign_keys=image_media_id, lazy="joined")
+    word_audio: Mapped[Media | None] = relationship(foreign_keys=word_audio_id, lazy="joined")
     sentence_audio: Mapped[Media | None] = relationship(
-        foreign_keys=sentence_audio_id, lazy="selectin"
+        foreign_keys=sentence_audio_id, lazy="joined"
     )
 
 

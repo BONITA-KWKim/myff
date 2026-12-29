@@ -22,7 +22,7 @@ log = logging.getLogger(__name__)
 
 @lru_cache
 def _client() -> texttospeech.TextToSpeechClient:
-    # 키가 없으면 gcloud 로그인이나 서비스 계정으로 인증한다.
+    # 키가 없으면 gcloud 로그인으로 인증한다.
     return texttospeech.TextToSpeechClient(client_options={"api_key": settings.tts_api_key or None})
 
 

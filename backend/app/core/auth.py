@@ -25,6 +25,7 @@ def current_user(
             algorithms=["ES256", "RS256"],
             audience="authenticated",
             issuer=ISSUER,
+            leeway=10,  # 서버 시계가 조금 늦어도 방금 만든 토큰을 거절하지 않는다.
             options={"require": ["exp", "sub"]},
         )
     except jwt.PyJWKClientConnectionError as e:

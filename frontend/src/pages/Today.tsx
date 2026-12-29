@@ -26,7 +26,6 @@ export default function Today() {
     setRound(null);
     queryClient.resetQueries({ queryKey: ["today"] });
     queryClient.invalidateQueries({ queryKey: ["stats"] });
-    queryClient.invalidateQueries({ queryKey: ["courses"] }); // 메뉴의 언어별 카드 수
   };
 
   if (!today.data) {

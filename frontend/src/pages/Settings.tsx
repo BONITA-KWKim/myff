@@ -60,7 +60,7 @@ export default function Settings() {
   const queryClient = useQueryClient();
   // 위쪽 드롭박스(App.tsx)와 같은 키라 한 번만 부른다.
   const courses = useQuery({
-    queryKey: ["courses", "/settings"],
+    queryKey: ["courses"],
     queryFn: () => api<Schemas["CourseToday"][]>("/courses"),
   });
   const hide = useMutation({

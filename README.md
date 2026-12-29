@@ -53,7 +53,7 @@ cd frontend && npm test && npm run build && npm run e2e
 설계서 8장을 따른다. Supabase와 Google Cloud 계정이 준비된 뒤에 할 일:
 
 1. Supabase 프로젝트에서 신규 가입을 막고, 비공개 버킷 `media`를 만들고, 로그인 주소(Site URL)를 배포 주소로 바꾼다.
-2. `DATABASE_URL`을 세션 모드 주소로 두고 `uv run alembic upgrade head`, `create_user`를 실행한다.
+2. `DATABASE_URL`을 세션 모드 주소로 두고 `uv run alembic upgrade head`, `create_user`를 실행한다. Vercel에서는 그 뒤의 DB 변경을 서버가 켜질 때 자동으로 적용한다.
 3. 이미지를 빌드한다. Cloud Run은 x86_64라서 Apple Silicon에서는 `--platform`이 필요하다.
 
    ```bash

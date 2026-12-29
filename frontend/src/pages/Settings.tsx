@@ -61,10 +61,10 @@ export default function Settings() {
   // 위쪽 드롭박스(App.tsx)와 같은 키라 한 번만 부른다.
   const courses = useQuery({
     queryKey: ["courses"],
-    queryFn: () => api<Schemas["CourseToday"][]>("/courses"),
+    queryFn: () => api<Schemas["CourseOut"][]>("/courses"),
   });
   const hide = useMutation({
-    mutationFn: ({ language_code, hidden }: Pick<Schemas["CourseToday"], "language_code" | "hidden">) =>
+    mutationFn: ({ language_code, hidden }: Pick<Schemas["CourseOut"], "language_code" | "hidden">) =>
       api(`/courses/${language_code}`, { method: "PATCH", body: { hidden } }),
     // 새 목록을 받을 때까지 저장 중으로 둔다.
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["courses"] }),

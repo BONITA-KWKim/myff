@@ -54,6 +54,10 @@ def test_own_account_passes(db):
     assert status(db, token()) == 409
 
 
+def test_token_made_a_moment_ahead_of_our_clock_passes(db):
+    assert status(db, token(iat=datetime.now(UTC) + timedelta(seconds=3))) == 409
+
+
 def test_other_account_is_rejected(db):
     assert status(db, token(sub=str(uuid4()))) == 403
 

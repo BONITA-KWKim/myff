@@ -58,7 +58,7 @@ def test_card_sides(monkeypatch):
             insert(conn, "cloze", "El ____ ladra.", "El perro ladra."),
         ]
 
-        command.upgrade(config, "head")
+        command.upgrade(config, "0002")
 
         def row(card):
             return conn.execute(
@@ -85,6 +85,8 @@ def test_card_sides(monkeypatch):
         added = insert(conn, "listening", "", "perro")
         assert row(added) == (["image"], picture_back, "", "perro", "", "")
 
+        # 0004가 지운 type은 내용으로 다시 채운다.
+        command.upgrade(config, "head")
         command.downgrade(config, "0001")
         backs = conn.execute("SELECT back FROM app.cards WHERE type = 'cloze'").fetchall()
         assert backs == [("El perro ladra.",)]

@@ -1,6 +1,6 @@
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
-import { useSearchParams } from "react-router";
+import { type FormEvent, useRef, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { api, type Schemas } from "../api/client";
 import ImagePicker, { IMAGE_SAVE_KEY } from "../components/ImagePicker";
 import PresetPicker from "../components/PresetPicker";
@@ -99,17 +99,34 @@ function CardForm({
     });
   }
 
+  // 실패로 보여도 서버에는 저장됐을 수 있다. 같은 내용을 다시 보내면 id도 같게 해 두 번 만들지 않는다.
+  const sent = useRef({ content: "", id: "" });
   const save = useMutation({
-    mutationFn: () =>
-      api<Schemas["CardOut"][]>("/cards", {
+    mutationFn: () => {
+      const body = { ...fields, word, cards: chosen, image_media_id: image?.id ?? null };
+      const content = JSON.stringify(body);
+      if (content !== sent.current.content) sent.current = { content, id: crypto.randomUUID() };
+      return api<Schemas["CardOut"][]>("/cards", {
         method: "POST",
-        body: { ...fields, word, cards: chosen, image_media_id: image?.id ?? null },
-      }),
+        body: { ...body, id: sent.current.id },
+      });
+    },
     onSuccess: (saved) => {
       localStorage.setItem(SIDES_KEY, JSON.stringify(chosen));
       queryClient.invalidateQueries({ queryKey: ["today"] });
       queryClient.invalidateQueries({ queryKey: ["words"] });
       onSaved(`'${word.trim()}' 카드 ${saved.length}장을 만들었습니다.`);
+    },
+  });
+
+  // 단어장에서 눌러 온 단어의 id. 주소로 바로 열거나 저장하고 나면 없다.
+  const navigate = useNavigate();
+  const wordId: string | undefined = useLocation().state?.wordId;
+  const removeWord = useMutation({
+    mutationFn: () => api(`/words/${wordId}`, { method: "DELETE" }),
+    onSuccess: () => {
+      queryClient.removeQueries({ queryKey: ["words"] }); // 돌아간 단어장에 뺀 단어가 남아 보이지 않게
+      navigate(-1);
     },
   });
 
@@ -192,6 +209,23 @@ function CardForm({
           >
             AI 초안 받기
           </button>
+          {wordId && word === initialWord && (
+            <button
+              type="button"
+              className={`${LINK} self-start`}
+              disabled={removeWord.isPending}
+              onClick={() => {
+                if (confirm(`‘${word}’ 단어를 단어장에서 뺄까요?`)) removeWord.mutate();
+              }}
+            >
+              단어장에서 빼기
+            </button>
+          )}
+          {removeWord.isError && (
+            <p role="alert" className="text-sm text-wrong">
+              {removeWord.error.message}
+            </p>
+          )}
           <p role="status" className="text-sm text-muted">
             {draft.isPending && "초안을 만드는 중…"}
             {senses.length > 1 && "뜻을 고르면 아래 칸이 채워집니다."}

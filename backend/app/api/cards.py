@@ -7,10 +7,10 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.db import Db
 from app.core.profile import CurrentCourse, CurrentProfile, today_for
-from app.models import Card, Media, Sense, Word
+from app.models import Card, Course, Media, Sense, Word
 from app.schemas import CardCreate, CardDraft, CardOut, CardStatus, CardUpdate, DraftIn
 from app.services import ai, sides, tts, words
-from app.services.cards import cards_out, remove_if_unused
+from app.services.cards import cards_out, remove_if_unused, settle_word
 
 router = APIRouter()
 
@@ -26,7 +26,7 @@ def _check_image(db: Session, media_id: UUID, user_id: UUID) -> None:
 
 def _my_card(db: Session, card_id: UUID, user_id: UUID) -> Card:
     card = db.scalar(select(Card).where(Card.id == card_id, Card.user_id == user_id))
-    if card is None:
+    if card is None or card.status == "removed":
         raise HTTPException(404, "카드를 찾을 수 없습니다.")
     return card
 
@@ -63,11 +63,24 @@ def draft_card(body: DraftIn, course: CurrentCourse) -> CardDraft:
 @router.post("/cards", status_code=201)
 def create_cards(body: CardCreate, db: Db, course: CurrentCourse) -> list[CardOut]:
     user_id = course.user_id
+    # 저장한 뒤에 응답만 끊겨 다시 온 요청이면 이미 만든 카드를 돌려준다.
+    made = select(Card).where(Card.sense_id == body.id, Card.user_id == user_id)
+    cards = db.scalars(made).all() or _new_cards(db, body, course)
+    for card in cards:
+        tts.attach_audio(db, card)
+    # 음성 id만 바뀐 경우에도 관계를 새로 읽는다.
+    db.expire_all()
+    return cards_out(cards)
+
+
+def _new_cards(db: Session, body: CardCreate, course: Course) -> list[Card]:
+    user_id = course.user_id
     if body.image_media_id:
         _check_image(db, body.image_media_id, user_id)
     word = words.get_or_create(db, course, body.word)
     word.status = "learning"
     sense = Sense(
+        id=body.id,
         user_id=user_id,
         word=word,
         part_of_speech=body.part_of_speech,
@@ -91,11 +104,7 @@ def create_cards(body: CardCreate, db: Db, course: CurrentCourse) -> list[CardOu
     ]
     db.add_all(cards)
     db.commit()
-    for card in cards:
-        tts.attach_audio(db, card)
-    # 음성 id만 바뀐 경우에도 관계를 새로 읽는다.
-    db.expire_all()
-    return cards_out(cards)
+    return cards
 
 
 @router.get("/cards")
@@ -111,8 +120,7 @@ def list_cards(
     )
     if word_id:
         query = query.where(Word.id == word_id)
-    if status:
-        query = query.where(Card.status == status)
+    query = query.where(Card.status == status if status else Card.status != "removed")
     return cards_out(db.scalars(query).all())
 
 
@@ -138,7 +146,7 @@ def update_card(card_id: UUID, body: CardUpdate, db: Db, profile: CurrentProfile
     }
     message = _problem(card, changes)
     for other in card.sense.cards if shared else []:
-        if other is not card:
+        if other is not card and other.status != "removed":
             message = message or _problem(other, shared)
     if message:
         raise HTTPException(422, message)
@@ -172,3 +180,12 @@ def update_card(card_id: UUID, body: CardUpdate, db: Db, profile: CurrentProfile
         remove_if_unused(db, media_id)
     db.expire_all()
     return cards_out([card])[0]
+
+
+@router.delete("/cards/{card_id}")
+def remove_card(card_id: UUID, db: Db, profile: CurrentProfile) -> None:
+    """복습 기록은 지우지 않으므로 카드도 남기고 상태만 바꾼다."""
+    card = _my_card(db, card_id, profile.user_id)
+    card.status, card.due_on = "removed", None
+    settle_word(db, card.sense.word)
+    db.commit()

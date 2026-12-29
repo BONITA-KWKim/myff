@@ -90,7 +90,7 @@ function Layout() {
 function LanguageSwitch({ current }: { current: Schemas["SettingsOut"]["language_code"] }) {
   const courses = useQuery({
     queryKey: ["courses"],
-    queryFn: () => api<Schemas["CourseToday"][]>("/courses"),
+    queryFn: () => api<Schemas["CourseOut"][]>("/courses"),
   });
   const save = useSaveSettings();
 

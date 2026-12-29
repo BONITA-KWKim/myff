@@ -4,7 +4,7 @@ from uuid import UUID
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.models import Card, Media
+from app.models import Card, Media, Sense, Word
 from app.schemas import CardOut
 from app.services import storage
 
@@ -25,7 +25,6 @@ def cards_out(cards: Sequence[Card]) -> list[CardOut]:
             status=c.status,
             level=c.level,
             due_on=c.due_on,
-            lapses=c.lapses,
             word=c.sense.word.lemma,
             part_of_speech=c.sense.part_of_speech,
             definition_target=c.sense.definition_target,
@@ -43,6 +42,15 @@ def cards_out(cards: Sequence[Card]) -> list[CardOut]:
         )
         for c in cards
     ]
+
+
+def settle_word(db: Session, word: Word) -> None:
+    """남은 카드에 맞춰 단어 상태를 정한다. 카드가 졸업하거나 빠진 뒤에 부른다."""
+    # 같은 단어의 두 카드가 동시에 바뀌어도 마지막 쪽이 알아채도록 잠근다.
+    db.refresh(word, with_for_update=True)
+    query = select(Card.status).join(Card.sense).where(Sense.word_id == word.id)
+    left = {*db.scalars(query)} - {"removed"}
+    word.status = "graduated" if left == {"graduated"} else "learning" if left else "candidate"
 
 
 def remove_if_unused(db: Session, media_id: UUID | None) -> None:

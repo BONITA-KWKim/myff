@@ -134,33 +134,6 @@ def test_only_current_course_and_rework_count(client, db, course, make_card):
     assert body["rework_count"] == 1
 
 
-def test_courses_match_today_for_each_language(client, db, course, make_card):
-    limits(db, course, daily_new_limit=2, daily_review_limit=2)
-    for lemma in ("uno", "dos", "tres"):
-        make_card(lemma)
-    done = make_card("hecho", status="active", level=3, due_on=TODAY + timedelta(days=4))
-    log(db, done, -24)
-    log(db, done, 1)
-    make_card("hoy", status="active", level=2, due_on=TODAY)
-    make_card("tambien", status="active", level=2, due_on=TODAY)
-    other = Course(user_id=USER, language_code="fr-FR")
-    word = Word(user_id=USER, course=other, lemma="chien", source="manual")
-    sense = Sense(user_id=USER, word=word, definition_target="animal", meaning_ko="개")
-    make_card("chien", sense=sense, status="active", level=2, due_on=YESTERDAY)
-    make_card("chat", sense=sense)
-    db.add(Course(user_id=uuid4(), language_code="de-DE"))
-    db.commit()
-
-    counts = client.get("/api/courses").json()
-    assert [c["language_code"] for c in counts] == ["es-ES", "fr-FR"]
-    # 스페인어는 복습 1장과 새 카드 2장, 프랑스어는 밀린 카드가 있어 새 카드가 없다.
-    assert [c["today_count"] for c in counts] == [3, 1]
-    for row in counts:
-        client.patch("/api/settings", json={"language_code": row["language_code"]})
-        body = get(client)
-        assert len(body["reviews"]) + len(body["new_cards"]) == row["today_count"]
-
-
 def test_no_course_means_no_courses(client):
     response = client.get("/api/courses")
     assert response.status_code == 200

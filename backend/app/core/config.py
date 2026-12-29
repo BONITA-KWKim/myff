@@ -17,7 +17,7 @@ class Settings(BaseSettings):
 
     # 아래 값이 비어 있으면 그 기능만 꺼지고, 나머지는 그대로 동작한다.
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-helium"
+    gemini_model: str = "gemini-3.5-flash-lite"
     pexels_api_key: str = ""
     tts_enabled: bool = False
     tts_api_key: str = ""

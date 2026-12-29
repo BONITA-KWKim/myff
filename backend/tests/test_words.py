@@ -38,7 +38,6 @@ def test_list_order_filter_and_page(client, db, course):
 
     assert lemmas(client)[:2] == ["casa", "gato"]
     assert set(lemmas(client)[2:]) == {"100%", "zorro", "árbol"}
-    assert lemmas(client, status="learning") == ["casa"]
     assert lemmas(client, q="GAT") == ["gato"]
     assert lemmas(client, q="%") == ["100%"]
     assert lemmas(client, q="_") == []
@@ -54,6 +53,35 @@ def test_add_word_twice(client, course):
     assert first.json()["source"] == "manual"
     assert first.json()["freq_rank"] > 0
     assert lemmas(client) == ["casa"]
+
+
+def test_case_does_not_split_a_word(client, db, course):
+    add(db, course, "perro")
+    assert client.post("/api/words", json={"lemma": "Perro"}).json()["lemma"] == "perro"
+    assert lemmas(client) == ["perro"]
+
+    # 독일어는 대문자로 뜻이 갈린다.
+    client.patch("/api/settings", json={"language_code": "de-DE"})
+    for lemma in ("essen", "Essen"):
+        client.post("/api/words", json={"lemma": lemma})
+    assert set(lemmas(client)) == {"essen", "Essen"}
+
+
+def test_remove_word(client, db, course, make_card):
+    word = client.post("/api/words", json={"lemma": "pero"}).json()
+    url = f"/api/words/{word['id']}"
+    assert client.delete(url).status_code == 200
+    assert lemmas(client) == sets(client) == []
+    assert client.delete(url).status_code == 404
+    # 다시 넣으면 돌아온다.
+    assert client.post("/api/words", json={"lemma": "pero"}).json() == word
+
+    card = make_card("perro")
+    assert client.delete(f"/api/words/{card.sense.word_id}").status_code == 409
+    other = Course(user_id=uuid4(), language_code="es-ES")
+    add(db, other, "ajeno", user_id=other.user_id)
+    foreign = db.query(Word).filter_by(lemma="ajeno").one()
+    assert client.delete(f"/api/words/{foreign.id}").status_code == 404
 
 
 def test_import_text(client, db, course):

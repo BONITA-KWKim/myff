@@ -15,7 +15,8 @@ from app.schemas import AudioIn, CardOut, ImageCandidate, ImageOut, Voice, Voice
 from app.services import images, storage, tts
 from app.services.cards import cards_out
 
-MAX_UPLOAD = 20 * 1024 * 1024
+# Vercel이 4.5MB가 넘는 요청을 막으므로, 화면은 더 큰 사진을 줄여서 보낸다.
+MAX_UPLOAD = 4 * 1024 * 1024
 
 router = APIRouter()
 
@@ -66,7 +67,7 @@ def search_images(
 def upload_image(file: UploadFile, db: Db, user_id: UserId) -> ImageOut:
     data = file.file.read(MAX_UPLOAD + 1)
     if len(data) > MAX_UPLOAD:
-        raise HTTPException(413, "이미지는 20MB까지 올릴 수 있습니다.")
+        raise HTTPException(413, "이미지는 4MB까지 올릴 수 있습니다.")
     try:
         small = images.shrink(data)
     except ValueError as e:

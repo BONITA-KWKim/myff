@@ -5,6 +5,7 @@ import httpx
 import pytest
 from PIL import Image
 
+from app.api.media import MAX_UPLOAD
 from app.core.config import settings
 from app.models import Media
 from app.services import images, tts
@@ -68,7 +69,7 @@ def test_upload(client, db, files):
 
 def test_upload_errors(client, files):
     assert upload(client, b"text").status_code == 415
-    assert upload(client, b"0" * (20 * 1024 * 1024 + 1)).status_code == 413
+    assert upload(client, b"0" * (MAX_UPLOAD + 1)).status_code == 413
     assert not files
 
 

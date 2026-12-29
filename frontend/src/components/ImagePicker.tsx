@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type Schemas } from "../api/client";
+import { fit } from "../image";
 
 /** 바깥 화면이 useIsMutating으로 저장 중인 이미지를 기다릴 때 쓴다. */
 export const IMAGE_SAVE_KEY = ["image-save"];
@@ -15,7 +16,6 @@ export default function ImagePicker({
   query: string;
 }) {
   const [typed, setTyped] = useState<string | null>(null);
-  const [tooBig, setTooBig] = useState(false);
   const q = (typed ?? query).trim();
 
   const search = useMutation({
@@ -24,12 +24,13 @@ export default function ImagePicker({
   });
   const save = useMutation({
     mutationKey: IMAGE_SAVE_KEY,
-    mutationFn: (source: File | Schemas["ImageCandidate"]) => {
+    mutationFn: async (source: File | Schemas["ImageCandidate"]) => {
       if (!(source instanceof File)) {
         return api<Schemas["ImageOut"]>("/images/pexels", { method: "POST", body: source });
       }
       const body = new FormData();
-      body.append("file", source);
+      // 줄인 사진은 Blob이라 파일 이름을 따로 준다.
+      body.append("file", await fit(source), source.name);
       return api<Schemas["ImageOut"]>("/images", { method: "POST", body });
     },
     onSuccess: onChange,
@@ -41,7 +42,14 @@ export default function ImagePicker({
 
       {value && (
         <div className="flex flex-col items-start gap-2">
-          <img src={value.url} alt="저장될 이미지" className="max-h-80 max-w-full rounded-md" />
+          {/* 파일 저장소가 멈춘 동안에는 주소가 비어 온다. */}
+          {value.url ? (
+            <img src={value.url} alt="저장될 이미지" className="max-h-80 max-w-full rounded-md" />
+          ) : (
+            <p className="text-sm text-muted">
+              이미지를 지금 불러올 수 없습니다. 저장해도 그대로 남습니다.
+            </p>
+          )}
           <button type="button" className="btn" onClick={() => onChange(null)}>
             이미지 빼기
           </button>
@@ -119,7 +127,7 @@ export default function ImagePicker({
       )}
 
       <label className="flex flex-col gap-1.5">
-        내 파일 올리기 (JPEG·PNG·WebP·HEIC, 20MB까지)
+        내 파일 올리기 (JPEG·PNG·WebP·HEIC)
         <input
           className="field"
           type="file"
@@ -128,16 +136,13 @@ export default function ImagePicker({
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = "";
-            if (!file) return;
-            const big = file.size > 20 * 1024 * 1024;
-            setTooBig(big);
-            if (!big) save.mutate(file);
+            if (file) save.mutate(file);
           }}
         />
       </label>
-      {(tooBig || save.isError) && (
+      {save.isError && (
         <p role="alert" className="text-sm text-wrong">
-          {tooBig ? "파일이 20MB보다 큽니다." : save.error?.message}
+          {save.error?.message}
         </p>
       )}
     </fieldset>

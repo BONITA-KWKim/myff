@@ -39,3 +39,24 @@ test("메일로 받은 링크에서 비밀번호를 새로 정한다", async ({ 
   await page.getByRole("button", { name: "비밀번호 바꾸기" }).click();
   await expect(page).not.toHaveURL(/reset-password/);
 });
+
+test("오른쪽 위에서 회원 정보를 보고 로그아웃한다", async ({ page }) => {
+  await login(page, "/settings");
+  await page.getByRole("button", { name: "회원 정보" }).click();
+  await expect(page.getByText(EMAIL)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByText(EMAIL)).toBeHidden();
+
+  await page.getByRole("button", { name: "로그아웃" }).click();
+  await expect(page.getByRole("heading", { name: "로그인" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "로그인" })).toBeVisible();
+});
+
+test("서버에 문제가 있어도 로그아웃할 수 있다", async ({ page }) => {
+  await page.route("**/api/settings", (route) => route.fulfill({ status: 500 }));
+  await login(page);
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.getByRole("button", { name: "로그아웃" }).click();
+  await expect(page.getByRole("heading", { name: "로그인" })).toBeVisible();
+});

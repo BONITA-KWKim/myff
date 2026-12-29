@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link } from "react-router";
 import { api, type Schemas } from "../api/client";
-import { supabase } from "../auth";
 
 type Settings = Schemas["SettingsOut"];
 
@@ -52,7 +51,6 @@ export function useSaveSettings() {
 }
 
 export default function Settings() {
-  const queryClient = useQueryClient();
   const settings = useQuery({
     queryKey: ["settings"],
     queryFn: () => api<Settings>("/settings"),
@@ -94,11 +92,6 @@ export default function Settings() {
         onSuccess: (next) => setLanguageChanged(next.language_code !== current.language_code),
       },
     );
-  }
-
-  async function logout() {
-    await supabase.auth.signOut();
-    queryClient.clear();
   }
 
   return (
@@ -198,10 +191,6 @@ export default function Settings() {
           </p>
         )}
       </section>
-
-      <button type="button" className="btn self-start" onClick={logout}>
-        로그아웃
-      </button>
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Navigate, NavLink, Outlet, Route, Routes, useLocation } from "react-router";
 import { api, type Schemas } from "./api/client";
 import { useSession } from "./auth";
+import AccountMenu from "./components/AccountMenu";
 import CardEdit from "./pages/CardEdit";
 import CardNew from "./pages/CardNew";
 import Login from "./pages/Login";
@@ -31,13 +32,22 @@ function Layout() {
   if (session === null) return <Login />;
   // 이미 불러온 뒤에는 다시 부르기가 실패해도 보던 화면을 그대로 둔다.
   if (!settings.data) {
-    if (settings.isFetching || !settings.error) return <p className="p-5">불러오는 중…</p>;
+    // 불러오지 못해도 다른 계정으로 바꿀 수 있게 회원 정보와 로그아웃은 보여 준다.
     return (
-      <div className="flex flex-col items-start gap-3 p-5">
-        <p role="alert">{settings.error.message}</p>
-        <button type="button" className="btn" onClick={() => settings.refetch()}>
-          다시 불러오기
-        </button>
+      <div className="mx-auto max-w-[820px]">
+        <header className="band flex px-3 py-1.5 sm:px-5">
+          <AccountMenu user={session.user} />
+        </header>
+        {settings.isFetching || !settings.error ? (
+          <p className="p-5">불러오는 중…</p>
+        ) : (
+          <div className="flex flex-col items-start gap-3 p-5">
+            <p role="alert">{settings.error.message}</p>
+            <button type="button" className="btn" onClick={() => settings.refetch()}>
+              다시 불러오기
+            </button>
+          </div>
+        )}
       </div>
     );
   }
@@ -60,7 +70,10 @@ function Layout() {
             </NavLink>
           ))}
         </nav>
-        <LanguageSwitch current={settings.data.language_code} />
+        <div className="max-sm:band flex items-start gap-x-2 py-1.5 max-sm:px-3">
+          <LanguageSwitch current={settings.data.language_code} />
+          <AccountMenu user={session.user} />
+        </div>
       </header>
       {/* 언어를 바꾸면 풀던 카드나 쓰던 카드가 다른 언어에 섞이지 않게 화면을 새로 연다. */}
       <main
@@ -86,7 +99,7 @@ function LanguageSwitch({ current }: { current: Schemas["SettingsOut"]["language
 
   if (!courses.data || courses.data.length < 2) return null;
   return (
-    <div className="max-sm:band flex flex-wrap items-center justify-center gap-1 py-1.5">
+    <div className="flex flex-wrap items-center gap-1">
       {save.isError && (
         <p role="alert" className="w-full text-center text-sm sm:w-auto">
           {save.error.message}

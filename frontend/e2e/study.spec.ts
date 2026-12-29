@@ -57,15 +57,25 @@ test("언어를 고르고, 카드를 만들고, 복습하면 다음 복습일이
   await page.getByRole("link", { name: "오늘" }).click();
   await button(/학습 시작/).click();
 
-  // 빈칸 카드: 한국어를 먼저 보고 맞힘 → 레벨 1 그대로라 오늘 다시 나온다.
+  // 빈칸 카드: 한국어를 먼저 보고 맞힘 → 레벨 1 그대로라 한 바퀴 뒤에 다시 볼 수 있다.
+  await expect(page.getByText("2장 중 1번째")).toBeVisible();
   await expect(page.getByText("빈칸에 들어갈 말은?")).toBeVisible();
   await expect(page.getByText(word)).toBeHidden();
+  const side = (name: string) => page.locator(`section[aria-label="${name}"]`);
   await button("한국어 보기").click();
-  await expect(page.getByText("개", { exact: true })).toBeVisible();
+  await expect(side("앞면").getByText("개", { exact: true })).toBeVisible();
   await button("정답 보기").click();
   await expect(page.getByText(word)).toBeVisible();
   await expect(page.getByText("할머니 댁 흰둥이")).toBeVisible();
   await page.screenshot({ path: info.outputPath("back.png") });
+
+  // 카드를 누를 때마다 앞뒤가 바뀐다. 안 보이는 면은 inert라 누르거나 읽을 수 없다.
+  await expect(side("앞면")).toHaveAttribute("inert");
+  await page.getByText("할머니 댁 흰둥이").click();
+  await expect(side("뒷면")).toHaveAttribute("inert");
+  await expect(side("앞면")).not.toHaveAttribute("inert");
+  await page.getByText("빈칸에 들어갈 말은?").click();
+  await expect(side("앞면")).toHaveAttribute("inert");
   await button("맞음").click();
 
   // 직접 고른 카드: 한국어 뜻이 앞면이라 따로 볼 단추가 없다.
@@ -75,7 +85,20 @@ test("언어를 고르고, 카드를 만들고, 복습하면 다음 복습일이
   await button("정답 보기").click();
   await button("맞음").click();
 
-  // 다시 나온 빈칸 카드: 바로 맞힘
+  // 한 바퀴 끝: 남은 카드와 이유를 보여 준다. 그만해도 오늘 화면에서 다시 시작할 수 있다.
+  await expect(page.getByRole("heading", { name: "2장을 다 봤어요" })).toBeVisible();
+  await expect(page.getByRole("listitem")).toHaveText(/perro.*빈칸 → 다른 빈칸 · 한국어를 먼저 봤어요/);
+  await page.screenshot({ path: info.outputPath("round-end.png") });
+  await button("오늘은 그만").click();
+  await expect(page.getByRole("heading", { name: "오늘은 1장이에요" })).toBeVisible();
+  await button("학습 시작").click();
+
+  // 틀리면 다시 보기를 고를 수 있고, 다시 나온 카드를 바로 맞히면 끝난다.
+  await button("정답 보기").click();
+  await button("틀림").click();
+  await expect(page.getByText("틀렸어요")).toBeVisible();
+  await button("1장 다시 보기").click();
+  await expect(page.getByText("다시 보기", { exact: true })).toBeVisible();
   await expect(page.getByText("빈칸에 들어갈 말은?")).toBeVisible();
   await button("정답 보기").click();
   await button("맞음").click();

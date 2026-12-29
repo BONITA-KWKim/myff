@@ -11,14 +11,36 @@ export function refreshed(card: Card, { reviews, new_cards }: Schemas["TodayOut"
   return { ...card, ...fresh, level: card.level };
 }
 
-/** 방금 답한 맨 앞 카드를 빼고, 오늘 다시 봐야 하면 서버가 알려 준 레벨로 줄 끝에 넣는다. */
-export function nextQueue(queue: Card[], result: Schemas["ReviewOut"], today: string): Card[] {
-  const [card, ...rest] = queue;
-  if (!card) return rest;
-  const { status, level, due_on } = result;
+/** 학습 한 바퀴. 카드마다 한 번만 나오고, 오늘 다시 볼 카드는 모아 두었다가 끝에 물어본다. */
+export type Round = {
+  cards: Card[];
+  at: number; // 지금 보는 자리. cards.length면 다 본 것이다.
+  again: { card: Card; correct: boolean }[]; // 맞혔는데도 있으면 한국어를 먼저 본 카드다.
+  repeat: boolean; // 앞 바퀴에서 남은 카드를 다시 보는 중
+};
+
+export const newRound = (cards: Card[], repeat = false): Round => ({
+  cards,
+  at: 0,
+  again: [],
+  repeat,
+});
+
+/** 지금 카드에 답하고 다음으로 넘어간다. 오늘 다시 볼 카드는 서버가 알려 준 레벨로 모은다. */
+export function answered(
+  round: Round,
+  { status, level, due_on }: Schemas["ReviewOut"],
+  correct: boolean,
+  today: string,
+): Round {
+  const card = { ...round.cards[round.at]!, status, level, due_on };
   // 날짜는 YYYY-MM-DD라 글자 순서가 날짜 순서다.
-  if (status !== "active" || due_on === null || due_on > today) return rest;
-  return [...rest, { ...card, status, level, due_on }];
+  const left = status === "active" && due_on !== null && due_on <= today;
+  return {
+    ...round,
+    at: round.at + 1,
+    again: left ? [...round.again, { card, correct }] : round.again,
+  };
 }
 
 /** 1~7칸에 들어간 카드가 다시 나올 때까지 걸리는 날. 서버의 srs.INTERVALS와 같다. */
@@ -29,8 +51,8 @@ export function ifCorrect(level: number, usedKorean: boolean): string {
   const next = usedKorean ? level : level + 1;
   if (next > INTERVALS.length) return "맞히면 졸업해요.";
   const days = INTERVALS[next - 1];
-  const when = days ? `${days}일 뒤에` : "오늘";
+  if (!days) return "맞혀도 1칸에 머물러요. 한 바퀴를 마친 뒤 다시 볼 수 있어요.";
   return usedKorean
-    ? `맞혀도 ${level}칸에 머물고 ${when} 다시 나와요.`
-    : `맞히면 ${next}칸으로 가고 ${when} 다시 나와요.`;
+    ? `맞혀도 ${level}칸에 머물고 ${days}일 뒤에 다시 나와요.`
+    : `맞히면 ${next}칸으로 가고 ${days}일 뒤에 다시 나와요.`;
 }

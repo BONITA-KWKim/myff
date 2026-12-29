@@ -72,7 +72,7 @@ export default function Dashboard({ today, stats, onStart }: Props) {
       </section>
 
       <div className="grid gap-11 pt-9 sm:grid-cols-2 sm:gap-x-10">
-        {n === 0 && rework_count > 0 && <Rework count={rework_count} />}
+        {rework_count > 0 && <Rework count={rework_count} />}
         {data ? (
           <>
             <Upcoming date={date} counts={[n, ...data.upcoming]} />

@@ -34,6 +34,8 @@ def update_settings(body: SettingsUpdate, db: Db, profile: CurrentProfile) -> Se
             )
         )
         profile.course = course or Course(user_id=profile.user_id, language_code=body.language_code)
+        # 지금 쓰는 단어장은 늘 보여야 하므로, 숨긴 언어를 다시 고르면 숨김을 푼다.
+        profile.course.hidden = False
     if body.tts_voice:
         if profile.course is None:
             raise HTTPException(409, "설정에서 학습 언어를 먼저 골라 주세요.")

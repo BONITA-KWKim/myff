@@ -44,6 +44,35 @@ def test_switch_language_keeps_words_and_voice(client):
     assert client.get("/api/settings").json() == body
 
 
+def hide(client, language_code, hidden=True):
+    return client.patch(f"/api/courses/{language_code}", json={"hidden": hidden})
+
+
+def hidden_of(courses):
+    return {c["language_code"]: c["hidden"] for c in courses}
+
+
+def test_hide_course_keeps_words_until_picked_again(client):
+    patch(client, language_code="es-ES")
+    client.post("/api/words", json={"lemma": "casa"})
+    patch(client, language_code="fr-FR")
+
+    assert hidden_of(hide(client, "es-ES").json()) == {"es-ES": True, "fr-FR": False}
+    assert hidden_of(client.get("/api/courses").json()) == {"es-ES": True, "fr-FR": False}
+
+    patch(client, language_code="es-ES")
+    assert hidden_of(client.get("/api/courses").json()) == {"es-ES": False, "fr-FR": False}
+    assert [w["lemma"] for w in client.get("/api/words").json()] == ["casa"]
+
+
+def test_cannot_hide_current_or_missing_course(client):
+    patch(client, language_code="es-ES")
+
+    assert hide(client, "es-ES").status_code == 409
+    assert hide(client, "fr-FR").status_code == 404
+    assert hidden_of(client.get("/api/courses").json()) == {"es-ES": False}
+
+
 def test_export_only_mine(client, db, make_card):
     make_card("perro")
     other = uuid4()

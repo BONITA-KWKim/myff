@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Navigate, NavLink, Outlet, Route, Routes, useLocation } from "react-router";
 import { api, type Schemas } from "./api/client";
 import { useSession } from "./auth";
@@ -86,14 +86,11 @@ function Layout() {
   );
 }
 
-/** 숨기지 않은 단어장을 고르는 드롭박스. 장수는 그 언어로 오늘 볼 카드 수다. */
+/** 숨기지 않은 단어장을 고르는 드롭박스. */
 function LanguageSwitch({ current }: { current: Schemas["SettingsOut"]["language_code"] }) {
-  const { pathname } = useLocation();
-  // 카드를 만들거나 복습하고 나오면 수가 바뀌므로 화면을 옮길 때마다 새로 센다.
   const courses = useQuery({
-    queryKey: ["courses", pathname],
+    queryKey: ["courses"],
     queryFn: () => api<Schemas["CourseToday"][]>("/courses"),
-    placeholderData: keepPreviousData,
   });
   const save = useSaveSettings();
 
@@ -108,15 +105,14 @@ function LanguageSwitch({ current }: { current: Schemas["SettingsOut"]["language
       )}
       <select
         aria-label="단어장 전환"
-        className="min-h-11 w-full min-w-0 cursor-pointer rounded-lg border border-jade bg-accent px-2 text-[15px] tabular-nums text-on-accent sm:w-auto"
+        className="min-h-11 w-full min-w-0 cursor-pointer rounded-lg border border-jade bg-accent px-2 text-[15px] text-on-accent sm:w-auto"
         value={current ?? ""}
         disabled={save.isPending}
         onChange={(e) => save.mutate({ language_code: e.target.value })}
       >
-        {shown.map(({ language_code, today_count }) => (
+        {shown.map(({ language_code }) => (
           <option key={language_code} value={language_code}>
             {LANGUAGES[language_code]}
-            {today_count > 0 && ` · ${today_count}장`}
           </option>
         ))}
       </select>

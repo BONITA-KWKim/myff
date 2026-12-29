@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api, type Schemas } from "../api/client";
 import { sidesName } from "../sides";
@@ -17,13 +17,13 @@ function dayFrom(date: string, offset: number) {
 }
 const dayName = (day: Date) => `${day.getMonth() + 1}월 ${day.getDate()}일`;
 
-type Props = { today: Schemas["TodayOut"]; onStart: () => void };
+type Props = {
+  today: Schemas["TodayOut"];
+  stats: UseQueryResult<Schemas["StatsOut"]>;
+  onStart: () => void;
+};
 
-export default function Dashboard({ today, onStart }: Props) {
-  const stats = useQuery({
-    queryKey: ["stats"],
-    queryFn: () => api<Schemas["StatsOut"]>("/stats"),
-  });
+export default function Dashboard({ today, stats, onStart }: Props) {
   const data = stats.data;
   const { date, reviews, new_cards, overdue_count, rework_count } = today;
   const n = reviews.length + new_cards.length;

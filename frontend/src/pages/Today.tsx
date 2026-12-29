@@ -16,10 +16,16 @@ export default function Today() {
     gcTime: 0, // 화면을 나갔다 오면 이미 답한 카드가 보이지 않게 처음부터 부른다.
     refetchOnWindowFocus: "always", // 홈 화면 앱은 다음 날까지 켜져 있기도 하다.
   });
+  // 카드 상자와 기록. ["today"]를 기다리지 않고 함께 부른다.
+  const stats = useQuery({
+    queryKey: ["stats"],
+    queryFn: () => api<Schemas["StatsOut"]>("/stats"),
+  });
 
   const finish = () => {
     setRound(null);
     queryClient.resetQueries({ queryKey: ["today"] });
+    queryClient.invalidateQueries({ queryKey: ["stats"] });
     queryClient.invalidateQueries({ queryKey: ["courses"] }); // 메뉴의 언어별 카드 수
   };
 
@@ -40,6 +46,7 @@ export default function Today() {
     return (
       <Dashboard
         today={today.data}
+        stats={stats}
         onStart={() => setRound(newRound([...reviews, ...new_cards]))}
       />
     );

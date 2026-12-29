@@ -18,7 +18,7 @@ def create_review(body: ReviewIn, db: Db, profile: CurrentProfile) -> ReviewOut:
     card = db.scalar(
         select(Card)
         .where(Card.id == body.card_id, Card.user_id == profile.user_id)
-        .with_for_update()
+        .with_for_update(of=Card)
     )
     if card is None:
         raise HTTPException(404, "카드를 찾을 수 없습니다.")

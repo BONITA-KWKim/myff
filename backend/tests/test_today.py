@@ -2,8 +2,10 @@ from datetime import date, timedelta
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import event
 
 from app.api import reviews, today
+from app.core.db import engine
 from app.models import Course, Profile, ReviewLog, Sense, Word
 from app.services import srs
 from tests.conftest import USER
@@ -163,3 +165,21 @@ def test_no_course_means_no_courses(client):
     response = client.get("/api/courses")
     assert response.status_code == 200
     assert response.json() == []
+
+
+def test_few_queries(client, make_card):
+    """DB가 멀면 오가는 횟수만큼 느려진다. 카드에 딸린 것을 따로 읽지 않는지 본다."""
+    make_card("viejo", status="active", level=2, due_on=TODAY)
+    make_card("nuevo")
+    queries = []
+
+    def count(conn, cursor, statement, *_):
+        queries.append(statement)
+
+    event.listen(engine, "before_cursor_execute", count)
+    try:
+        today = get(client)
+    finally:
+        event.remove(engine, "before_cursor_execute", count)
+    assert words(today["reviews"] + today["new_cards"]) == ["viejo", "nuevo"]
+    assert len(queries) == 5  # 설정, 오늘 답한 기록, 복습 카드, 새 카드, 고칠 카드 수

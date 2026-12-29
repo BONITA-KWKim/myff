@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from typing import Annotated, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from pydantic import (
     AfterValidator,
@@ -21,7 +21,7 @@ CardPart = Literal[
     "gap",  # 단어를 뺀 문장. 빈칸 자리를 보여 주지 않는다.
     "sentence", "note",
 ]  # fmt: skip
-CardStatus = Literal["new", "active", "graduated", "rework"]
+CardStatus = Literal["new", "active", "graduated", "rework", "removed"]
 WordStatus = Literal["candidate", "learning", "graduated"]
 WordSource = Literal["frequency", "text", "manual"]
 
@@ -45,7 +45,6 @@ class CardOut(BaseModel):
     status: CardStatus
     level: int
     due_on: date | None
-    lapses: int
     word: str
     part_of_speech: str
     definition_target: str
@@ -70,9 +69,8 @@ class TodayOut(BaseModel):
     rework_count: int
 
 
-class CourseToday(BaseModel):
+class CourseOut(BaseModel):
     language_code: LanguageCode
-    today_count: int  # 오늘 볼 복습과 새 카드
     hidden: bool
 
 
@@ -133,6 +131,8 @@ class CardSides(BaseModel):
 class CardCreate(BaseModel):
     """같은 내용으로 cards에 적은 조합마다 카드를 한 장씩 만든다."""
 
+    # 화면이 만든다. 같은 id가 다시 오면 카드를 더 만들지 않는다.
+    id: UUID = Field(default_factory=uuid4)
     word: Term
     part_of_speech: Text = ""
     definition_target: Text = ""

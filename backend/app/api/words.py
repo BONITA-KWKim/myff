@@ -1,6 +1,7 @@
 from collections import defaultdict
 from datetime import datetime
 from typing import Annotated, get_args
+from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy.dialects.postgresql import insert
@@ -15,7 +16,6 @@ from app.schemas import (
     WordOut,
     WordSet,
     WordSource,
-    WordStatus,
 )
 from app.services import words
 
@@ -49,7 +49,6 @@ def list_word_sets(db: Db, course: CurrentCourse) -> list[WordSet]:
 def list_words(
     db: Db,
     course: CurrentCourse,
-    status: WordStatus | None = None,
     q: str = "",
     source: WordSource | None = None,
     added_at: datetime | None = None,
@@ -57,8 +56,6 @@ def list_words(
     limit: Annotated[int, Query(ge=1, le=200)] = 100,
 ) -> list[WordOut]:
     query = words.visible(course, Word)
-    if status:
-        query = query.where(Word.status == status)
     if q:
         query = query.where(Word.lemma.icontains(q, autoescape=True))
     if source:
@@ -75,6 +72,18 @@ def add_word(body: WordIn, db: Db, course: CurrentCourse) -> WordOut:
     word = words.get_or_create(db, course, body.lemma)
     db.commit()
     return word
+
+
+@router.delete("/words/{word_id}")
+def remove_word(word_id: UUID, db: Db, course: CurrentCourse) -> None:
+    """뺀 카드와 복습 기록이 딸려 있을 수 있어 지우지 않고 상태만 바꾼다."""
+    word = db.scalar(words.visible(course, Word).where(Word.id == word_id))
+    if word is None:
+        raise HTTPException(404, "단어를 찾을 수 없습니다.")
+    if word.status != "candidate":
+        raise HTTPException(409, "카드가 있는 단어입니다. 카드를 먼저 빼 주세요.")
+    word.status = "removed"
+    db.commit()
 
 
 @router.post("/words/import")

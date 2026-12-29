@@ -53,7 +53,7 @@ class Word(Base):
 
     course_id: Mapped[UUID] = mapped_column(ForeignKey(Course.id))
     lemma: Mapped[str]
-    status: Mapped[str] = mapped_column(default="candidate")  # candidate·learning·graduated
+    status: Mapped[str] = mapped_column(default="candidate")  # candidate·learning·graduated·removed
     source: Mapped[str]  # manual·text·frequency
     freq_rank: Mapped[int | None]
 
@@ -101,7 +101,7 @@ class Card(Base):
     image_media_id: Mapped[UUID | None] = mapped_column(ForeignKey(Media.id))
     word_audio_id: Mapped[UUID | None] = mapped_column(ForeignKey(Media.id))
     sentence_audio_id: Mapped[UUID | None] = mapped_column(ForeignKey(Media.id))
-    status: Mapped[str] = mapped_column(default="new")  # new·active·graduated·rework
+    status: Mapped[str] = mapped_column(default="new")  # new·active·graduated·rework·removed
     level: Mapped[int] = mapped_column(default=1)
     due_on: Mapped[date | None]
     lapses: Mapped[int] = mapped_column(default=0)

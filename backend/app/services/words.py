@@ -6,7 +6,7 @@ from uuid import UUID
 
 import simplemma
 import wordfreq
-from sqlalchemy import Select, and_, select
+from sqlalchemy import Select, and_, func, select
 from sqlalchemy.orm import Session
 
 from app.models import Card, Course, Media, Sense, Word
@@ -66,7 +66,7 @@ def visible(course: Course, *columns) -> Select:
         Word.status == "candidate",
         Word.source != "manual",
     )
-    return select(*columns).where(Word.course_id == course.id, ~hidden)
+    return select(*columns).where(Word.course_id == course.id, Word.status != "removed", ~hidden)
 
 
 def card_info(db: Session, word_ids: Collection[UUID]) -> dict[UUID, dict]:
@@ -76,7 +76,7 @@ def card_info(db: Session, word_ids: Collection[UUID]) -> dict[UUID, dict]:
         .select_from(Card)
         .join(Card.sense)
         .outerjoin(Card.image)
-        .where(Sense.word_id.in_(word_ids))
+        .where(Sense.word_id.in_(word_ids), Card.status != "removed")
         .order_by(Card.created_at, Card.id)
     )
     info, images = {}, {}
@@ -92,16 +92,24 @@ def card_info(db: Session, word_ids: Collection[UUID]) -> dict[UUID, dict]:
     return info
 
 
-def get_or_create(db: Session, course: Course, lemma: str, source: str = "manual") -> Word:
-    word = db.scalar(select(Word).where(Word.course_id == course.id, Word.lemma == lemma))
+def get_or_create(db: Session, course: Course, lemma: str) -> Word:
+    """똑같은 단어, 대소문자만 다른 단어 순서로 찾는다. 뺐던 단어면 다시 후보로 돌린다."""
+    same = found = Word.lemma == lemma
+    # 독일어는 대문자로 뜻이 갈린다(essen 먹다, Essen 음식).
+    if _lang(course.language_code) != "de":
+        found = func.lower(Word.lemma) == func.lower(lemma)
+    query = select(Word).where(Word.course_id == course.id, found).order_by(same.desc()).limit(1)
+    word = db.scalar(query)
     if word is None:
         word = Word(
             user_id=course.user_id,
             course=course,
             lemma=lemma,
-            source=source,
+            source="manual",
             status="candidate",
             freq_rank=freq_rank(lemma, course.language_code),
         )
         db.add(word)
+    elif word.status == "removed":
+        word.status = "candidate"
     return word

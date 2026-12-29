@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.db import Db
 from app.core.profile import CurrentCourse, CurrentProfile, today_for
 from app.models import Card, Course, Profile, ReviewLog, Sense, Word
-from app.schemas import CourseToday, CourseUpdate, LanguageCode, TodayOut
+from app.schemas import CourseOut, CourseUpdate, LanguageCode, TodayOut
 from app.services import srs
 from app.services.cards import cards_out
 
@@ -79,27 +79,18 @@ def get_today(db: Db, profile: CurrentProfile, course: CurrentCourse) -> TodayOu
 
 
 @router.get("/courses")
-def get_courses(db: Db, profile: CurrentProfile) -> list[CourseToday]:
-    today = today_for(profile)
-    courses = db.scalars(
+def get_courses(db: Db, profile: CurrentProfile) -> list[CourseOut]:
+    return db.scalars(
         select(Course)
         .where(Course.user_id == profile.user_id)
         .order_by(Course.created_at, Course.id)
-    )
-    result = []
-    for course in courses:
-        reviews, new, _ = _pick(db, profile, course, today)
-        count = len(reviews) + len(new)
-        result.append(
-            CourseToday(language_code=course.language_code, today_count=count, hidden=course.hidden)
-        )
-    return result
+    ).all()
 
 
 @router.patch("/courses/{language_code}")
 def update_course(
     language_code: LanguageCode, body: CourseUpdate, db: Db, profile: CurrentProfile
-) -> list[CourseToday]:
+) -> list[CourseOut]:
     course = db.scalar(
         select(Course).where(
             Course.user_id == profile.user_id, Course.language_code == language_code

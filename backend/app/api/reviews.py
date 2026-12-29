@@ -5,9 +5,10 @@ from sqlalchemy import select
 
 from app.core.db import Db
 from app.core.profile import CurrentProfile, today_for
-from app.models import Card, ReviewLog, Sense
+from app.models import Card, ReviewLog
 from app.schemas import ReviewIn, ReviewOut
 from app.services import srs
+from app.services.cards import settle_word
 
 router = APIRouter()
 
@@ -25,7 +26,7 @@ def create_review(body: ReviewIn, db: Db, profile: CurrentProfile) -> ReviewOut:
 
     today = today_for(profile)
     # 끝난 카드에 온 답은 다른 기기에 남아 있던 옛 화면에서 온 것이다.
-    finished = card.status in ("graduated", "rework") or (
+    finished = card.status in ("graduated", "rework", "removed") or (
         card.status == "active" and card.due_on > today
     )
     if not finished and db.get(ReviewLog, body.id) is None:
@@ -45,11 +46,6 @@ def create_review(body: ReviewIn, db: Db, profile: CurrentProfile) -> ReviewOut:
         card.status, card.level = result.status, result.level
         card.due_on, card.lapses = result.due_on, result.lapses
         if result.status == "graduated":
-            word = card.sense.word
-            # 같은 단어의 두 카드가 동시에 졸업해도 마지막 쪽이 알아채도록 잠근다.
-            db.refresh(word, with_for_update=True)
-            left = select(Card.id).join(Card.sense).where(Sense.word_id == word.id)
-            if db.scalar(left.where(Card.status != "graduated").limit(1)) is None:
-                word.status = "graduated"
+            settle_word(db, card.sense.word)
         db.commit()
     return ReviewOut(card_id=card.id, status=card.status, level=card.level, due_on=card.due_on)

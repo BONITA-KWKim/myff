@@ -57,6 +57,18 @@ export default function Settings() {
   });
   const [languageChanged, setLanguageChanged] = useState(false);
   const save = useSaveSettings();
+  const queryClient = useQueryClient();
+  // 위쪽 드롭박스(App.tsx)와 같은 키라 한 번만 부른다.
+  const courses = useQuery({
+    queryKey: ["courses", "/settings"],
+    queryFn: () => api<Schemas["CourseToday"][]>("/courses"),
+  });
+  const hide = useMutation({
+    mutationFn: ({ language_code, hidden }: Pick<Schemas["CourseToday"], "language_code" | "hidden">) =>
+      api(`/courses/${language_code}`, { method: "PATCH", body: { hidden } }),
+    // 새 목록을 받을 때까지 저장 중으로 둔다.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["courses"] }),
+  });
   const backup = useMutation({
     mutationFn: async () => {
       const data = await api<object>("/export");
@@ -123,17 +135,7 @@ export default function Settings() {
             ))}
           </select>
         </label>
-        <label className="flex flex-col gap-1.5">
-          목소리
-          <select className="field" name="tts_voice" defaultValue={current.tts_voice}>
-            {Object.entries(VOICES).map(([voice, name]) => (
-              <option key={voice} value={voice}>
-                {name}
-              </option>
-            ))}
-          </select>
-          <span className="text-sm text-muted">바꾼 목소리는 새 카드부터 적용됩니다.</span>
-        </label>
+        <VoiceField saved={current.tts_voice} />
         <label className="flex flex-col gap-1.5">
           하루 새 카드 (0~100)
           <input
@@ -172,6 +174,33 @@ export default function Settings() {
         )}
       </form>
 
+      {courses.data && courses.data.length > 1 && (
+        <section className="flex flex-col items-start gap-2">
+          <h2 className="text-lg font-bold">단어장</h2>
+          <p className="text-sm text-muted">
+            끄면 위쪽 목록에서 숨깁니다. 단어와 카드는 그대로 남고 언제든 다시 켤 수 있습니다.
+          </p>
+          {courses.data.map(({ language_code, hidden }) => (
+            <label key={language_code} className="flex min-h-11 items-center gap-2">
+              <input
+                type="checkbox"
+                className="size-5 accent-accent"
+                checked={!hidden}
+                disabled={language_code === current.language_code || hide.isPending}
+                onChange={(e) => hide.mutate({ language_code, hidden: !e.target.checked })}
+              />
+              {LANGUAGES[language_code]}
+              {language_code === current.language_code && " (지금 쓰는 단어장)"}
+            </label>
+          ))}
+          {hide.isError && (
+            <p role="alert" className="text-wrong">
+              {hide.error.message}
+            </p>
+          )}
+        </section>
+      )}
+
       <section className="flex flex-col items-start gap-2">
         <h2 className="text-lg font-bold">내보내기</h2>
         <p className="text-sm text-muted">
@@ -191,6 +220,55 @@ export default function Settings() {
           </p>
         )}
       </section>
+    </div>
+  );
+}
+
+/** 목소리를 고르고 샘플을 들어 본다. 폼을 새로 그리면 샘플도 함께 지워지게 폼 안에 둔다. */
+function VoiceField({ saved }: { saved: Settings["tts_voice"] }) {
+  const [voice, setVoice] = useState<string>(saved);
+  const sample = useMutation({
+    mutationFn: () => api<Schemas["VoiceSample"]>(`/voices/${voice}`),
+  });
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor="tts_voice">목소리</label>
+      <div className="flex gap-2">
+        <select
+          id="tts_voice"
+          className="field min-w-0 flex-1"
+          name="tts_voice"
+          value={voice}
+          onChange={(e) => {
+            setVoice(e.target.value);
+            sample.reset();
+          }}
+        >
+          {Object.entries(VOICES).map(([voice, name]) => (
+            <option key={voice} value={voice}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="btn"
+          disabled={sample.isPending}
+          onClick={() => sample.mutate()}
+        >
+          {sample.isPending ? "준비 중…" : "들어 보기"}
+        </button>
+      </div>
+      {/* iPhone이 자동 재생을 막아도 직접 누를 수 있게 조작 단추를 보인다. */}
+      {sample.data && <audio controls autoPlay src={sample.data.url} className="w-full" />}
+      {sample.isError && (
+        <p role="alert" className="text-wrong">
+          {sample.error.message}
+        </p>
+      )}
+      <span className="text-sm text-muted">
+        샘플은 영어로 들려줍니다. 바꾼 목소리는 새 카드부터 적용됩니다.
+      </span>
     </div>
   );
 }

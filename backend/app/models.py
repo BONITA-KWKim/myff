@@ -31,6 +31,7 @@ class Course(Base):
 
     language_code: Mapped[str]  # 예: es-ES
     tts_voice: Mapped[str] = mapped_column(default="Kore")  # Chirp 3 HD 목소리 이름
+    hidden: Mapped[bool] = mapped_column(default=False)  # 단어장 목록에서 숨긴다
 
 
 class Profile(Base):

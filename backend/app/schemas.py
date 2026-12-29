@@ -73,6 +73,11 @@ class TodayOut(BaseModel):
 class CourseToday(BaseModel):
     language_code: LanguageCode
     today_count: int  # 오늘 볼 복습과 새 카드
+    hidden: bool
+
+
+class CourseUpdate(BaseModel):
+    hidden: bool
 
 
 class StatsOut(BaseModel):
@@ -212,6 +217,10 @@ class ImportOut(BaseModel):
 
 class AudioIn(BaseModel):
     card_id: UUID
+
+
+class VoiceSample(BaseModel):
+    url: str
 
 
 class ImageCandidate(BaseModel):

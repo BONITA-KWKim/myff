@@ -45,20 +45,46 @@ test("단어를 세트와 격자로 넘겨 보고, 카드를 만들러 갔다 �
 
 test("메뉴에서 언어를 바꾸면 단어와 설정이 그 언어로 바뀐다", async ({ page }) => {
   await login(page, "/settings");
+  const wordbook = page.getByLabel("단어장 전환");
   for (const code of ["es-ES", "fr-FR"]) {
     await page.getByLabel("학습 언어").selectOption(code);
     await page.getByRole("button", { name: "저장" }).click();
-    await expect(page.getByRole("button", { name: code === "es-ES" ? /^스페인어/ : /^프랑스어/ })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await expect(wordbook).toHaveValue(code);
   }
-  await page.getByRole("button", { name: /^스페인어/ }).click();
+  await wordbook.selectOption("es-ES");
   await expect(page.getByLabel("학습 언어")).toHaveValue("es-ES");
 
   await page.getByRole("link", { name: "단어장", exact: true }).click();
-  await page.getByRole("button", { name: /^프랑스어/ }).click();
+  await wordbook.selectOption("fr-FR");
   await expect(page.getByRole("button", { name: /^1세트/ })).toBeVisible();
-  await page.getByRole("button", { name: /^스페인어/ }).click();
+  await wordbook.selectOption("es-ES");
   await expect(page.getByRole("button", { name: /^1세트/ })).toHaveCount(0);
+});
+
+test("단어장을 숨기면 드롭박스에서 사라지고 다시 켜면 돌아온다", async ({ page }) => {
+  await login(page, "/settings");
+  const wordbook = page.getByLabel("단어장 전환");
+  for (const code of ["es-ES", "fr-FR"]) {
+    await page.getByLabel("학습 언어").selectOption(code);
+    await page.getByRole("button", { name: "저장" }).click();
+    await expect(wordbook).toHaveValue(code);
+  }
+  const spanish = page.getByRole("checkbox", { name: "스페인어(스페인)" });
+  const option = wordbook.locator('option[value="es-ES"]');
+  // 저장이 끝나야 체크 상태가 남으므로 uncheck() 대신 누르고 기다린다.
+  await spanish.click();
+  await expect(option).toHaveCount(0);
+  await expect(spanish).not.toBeChecked();
+  await spanish.click();
+  await expect(option).toHaveCount(1);
+  await expect(spanish).toBeChecked();
+});
+
+test("목소리를 고르고 들어 보기를 누르면 그 목소리의 샘플을 부른다", async ({ page }) => {
+  // e2e 서버는 TTS가 꺼져 있다.
+  await page.route("**/api/voices/Puck", (route) => route.fulfill({ json: { url: "data:audio/mpeg;base64," } }));
+  await login(page, "/settings");
+  await page.getByLabel("목소리").selectOption("Puck");
+  await page.getByRole("button", { name: "들어 보기" }).click();
+  await expect(page.locator("audio")).toBeVisible();
 });

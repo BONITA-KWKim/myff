@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-helium"
     pexels_api_key: str = ""
     tts_enabled: bool = False
+    tts_api_key: str = ""
 
 
 settings = Settings()

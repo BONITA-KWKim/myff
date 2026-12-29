@@ -86,7 +86,7 @@ function Layout() {
   );
 }
 
-/** 배우는 언어가 둘 이상일 때만 보인다. 숫자는 그 언어로 오늘 볼 카드 수다. */
+/** 숨기지 않은 단어장을 고르는 드롭박스. 장수는 그 언어로 오늘 볼 카드 수다. */
 function LanguageSwitch({ current }: { current: Schemas["SettingsOut"]["language_code"] }) {
   const { pathname } = useLocation();
   // 카드를 만들거나 복습하고 나오면 수가 바뀌므로 화면을 옮길 때마다 새로 센다.
@@ -97,27 +97,29 @@ function LanguageSwitch({ current }: { current: Schemas["SettingsOut"]["language
   });
   const save = useSaveSettings();
 
-  if (!courses.data || courses.data.length < 2) return null;
+  const shown = courses.data?.filter((course) => !course.hidden);
+  if (!shown?.length) return null;
   return (
-    <div className="flex flex-wrap items-center gap-1">
+    <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">
       {save.isError && (
         <p role="alert" className="w-full text-center text-sm sm:w-auto">
           {save.error.message}
         </p>
       )}
-      {courses.data.map(({ language_code, today_count }) => (
-        <button
-          key={language_code}
-          type="button"
-          aria-pressed={language_code === current}
-          disabled={save.isPending}
-          className="min-h-11 cursor-pointer rounded-full px-3.5 text-[15px] tabular-nums text-on-accent-muted aria-pressed:bg-mist aria-pressed:font-bold aria-pressed:text-ink"
-          onClick={() => language_code !== current && save.mutate({ language_code })}
-        >
-          {LANGUAGES[language_code].split("(")[0]}
-          {today_count > 0 && ` ${today_count}`}
-        </button>
-      ))}
+      <select
+        aria-label="단어장 전환"
+        className="min-h-11 w-full min-w-0 cursor-pointer rounded-lg border border-jade bg-accent px-2 text-[15px] tabular-nums text-on-accent sm:w-auto"
+        value={current ?? ""}
+        disabled={save.isPending}
+        onChange={(e) => save.mutate({ language_code: e.target.value })}
+      >
+        {shown.map(({ language_code, today_count }) => (
+          <option key={language_code} value={language_code}>
+            {LANGUAGES[language_code]}
+            {today_count > 0 && ` · ${today_count}장`}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }

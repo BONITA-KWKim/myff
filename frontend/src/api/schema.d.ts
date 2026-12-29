@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/courses/{language_code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Course */
+        patch: operations["update_course_api_courses__language_code__patch"];
+        trace?: never;
+    };
     "/api/reviews": {
         parameters: {
             query?: never;
@@ -171,6 +188,23 @@ export interface paths {
         put?: never;
         /** Create Audio */
         post: operations["create_audio_api_audio_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voices/{voice}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Voice Sample */
+        get: operations["voice_sample_api_voices__voice__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -445,6 +479,13 @@ export interface components {
             language_code: "en-US" | "en-GB" | "es-ES" | "es-US" | "fr-FR" | "de-DE" | "it-IT" | "pt-BR" | "nl-NL" | "pl-PL" | "ru-RU" | "sv-SE" | "tr-TR" | "id-ID" | "ja-JP" | "cmn-CN";
             /** Today Count */
             today_count: number;
+            /** Hidden */
+            hidden: boolean;
+        };
+        /** CourseUpdate */
+        CourseUpdate: {
+            /** Hidden */
+            hidden: boolean;
         };
         /** DraftIn */
         DraftIn: {
@@ -610,6 +651,11 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** VoiceSample */
+        VoiceSample: {
+            /** Url */
+            url: string;
+        };
         /** WordIn */
         WordIn: {
             /** Lemma */
@@ -708,6 +754,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CourseToday"][];
+                };
+            };
+        };
+    };
+    update_course_api_courses__language_code__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                language_code: "en-US" | "en-GB" | "es-ES" | "es-US" | "fr-FR" | "de-DE" | "it-IT" | "pt-BR" | "nl-NL" | "pl-PL" | "ru-RU" | "sv-SE" | "tr-TR" | "id-ID" | "ja-JP" | "cmn-CN";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CourseUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseToday"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -1051,6 +1132,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    voice_sample_api_voices__voice__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                voice: "Aoede" | "Charon" | "Fenrir" | "Kore" | "Leda" | "Orus" | "Puck" | "Zephyr";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceSample"];
                 };
             };
             /** @description Validation Error */

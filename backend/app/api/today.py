@@ -1,13 +1,13 @@
 from datetime import date
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.db import Db
 from app.core.profile import CurrentCourse, CurrentProfile, today_for
 from app.models import Card, Course, Profile, ReviewLog, Sense, Word
-from app.schemas import CourseToday, TodayOut
+from app.schemas import CourseToday, CourseUpdate, LanguageCode, TodayOut
 from app.services import srs
 from app.services.cards import cards_out
 
@@ -90,5 +90,27 @@ def get_courses(db: Db, profile: CurrentProfile) -> list[CourseToday]:
     for course in courses:
         reviews, new, _ = _pick(db, profile, course, today)
         count = len(reviews) + len(new)
-        result.append(CourseToday(language_code=course.language_code, today_count=count))
+        result.append(
+            CourseToday(language_code=course.language_code, today_count=count, hidden=course.hidden)
+        )
     return result
+
+
+@router.patch("/courses/{language_code}")
+def update_course(
+    language_code: LanguageCode, body: CourseUpdate, db: Db, profile: CurrentProfile
+) -> list[CourseToday]:
+    course = db.scalar(
+        select(Course).where(
+            Course.user_id == profile.user_id, Course.language_code == language_code
+        )
+    )
+    if course is None:
+        raise HTTPException(404, "단어장을 찾을 수 없습니다.")
+    if body.hidden and course.id == profile.course_id:
+        raise HTTPException(
+            409, "지금 쓰는 단어장은 숨길 수 없습니다. 다른 단어장으로 바꾼 뒤 숨겨 주세요."
+        )
+    course.hidden = body.hidden
+    db.commit()
+    return get_courses(db, profile)

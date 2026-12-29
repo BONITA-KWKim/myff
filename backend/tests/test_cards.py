@@ -1,13 +1,17 @@
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
 
 from app.core.config import settings
 from app.core.profile import today_for
-from app.models import Card, Course, Media, Profile, Sense, Word
+from app.models import Card, Course, Media, Profile, ReviewLog, Sense, Word
 from app.schemas import CardDraft
-from app.services import ai, tts
+from app.services import ai, storage, tts
 from tests.conftest import USER
+
+# conftest가 테스트마다 바꿔 넣기 전의 진짜 함수
+REAL_SIGNED_URLS = storage.signed_urls
 
 
 def sides_of(*front, back=("word",)) -> dict:
@@ -113,6 +117,65 @@ def test_create(client, db, course, files, spoken):
     client.post("/api/cards", json=NEW)
     assert db.query(Word).count() == 1
     assert db.query(Sense).count() == 2
+
+
+def test_same_save_twice_makes_cards_once(client, db, course):
+    body = NEW | {"id": str(uuid4()), "cards": [LISTENING, CLOZE]}
+    first, again = (client.post("/api/cards", json=body) for _ in range(2))
+    assert first.status_code == again.status_code == 201
+    assert {c["id"] for c in again.json()} == {c["id"] for c in first.json()}
+    assert db.query(Card).count() == 2
+
+
+def test_cards_work_while_storage_is_down(client, db, course, files, monkeypatch):
+    def down():
+        raise OSError("down")
+
+    monkeypatch.setattr(storage, "_bucket", down)
+    monkeypatch.setattr(storage, "signed_urls", REAL_SIGNED_URLS)
+    body = NEW | {"image_media_id": str(image(db, files).id)}
+
+    response = client.post("/api/cards", json=body)
+    assert response.status_code == 201
+    [card] = client.get("/api/today").json()["new_cards"]
+    assert card["shown_word"] == "perro" and card["image_url"] is None
+    assert card["image_media_id"] == body["image_media_id"]
+
+
+def test_remove(client, db, make_card):
+    card = make_card(status="active", level=2)
+    sibling = make_card(sense=card.sense, front_parts=["definition"], status="graduated", level=7)
+    word = card.sense.word
+    log = {"answered_at": datetime.now(UTC), "correct": True, "used_korean": False}
+    db.add(ReviewLog(user_id=USER, card_id=card.id, level_before=1, level_after=2, **log))
+    db.commit()
+
+    def status():
+        db.refresh(word)
+        return word.status
+
+    def ids():
+        return [c["id"] for c in client.get("/api/cards", params={"word_id": str(word.id)}).json()]
+
+    # 졸업한 카드만 남으면 단어도 졸업한다.
+    assert client.delete(f"/api/cards/{card.id}").status_code == 200
+    assert status() == "graduated"
+    assert ids() == [str(sibling.id)]
+    assert client.get(f"/api/cards/{card.id}").status_code == 404
+    assert client.delete(f"/api/cards/{card.id}").status_code == 404
+
+    client.delete(f"/api/cards/{sibling.id}")
+    assert (status(), ids()) == ("candidate", [])
+    [shown] = client.get("/api/words").json()
+    assert (shown["level"], shown["meaning_ko"]) == (None, "")
+    assert (db.query(Card).count(), db.query(ReviewLog).count()) == (2, 1)
+
+
+def test_removed_card_does_not_block_sibling(client, make_card):
+    removed = make_card(front_parts=["definition"], status="removed")
+    sibling = make_card(sense=removed.sense)
+    url = f"/api/cards/{sibling.id}"
+    assert client.patch(url, json={"definition_target": ""}).status_code == 200
 
 
 def test_create_rejects_image_that_is_not_mine(client, db, course, files):
@@ -226,8 +289,10 @@ def test_patch_brings_back_rework_card(client, db, make_card):
     card = make_card(status="rework", level=1, lapses=4)
     changed = client.patch(f"/api/cards/{card.id}", json={"personal_note": "새 단서"}).json()
     today = today_for(db.query(Profile).one())
-    assert (changed["status"], changed["level"], changed["lapses"]) == ("active", 1, 0)
+    assert (changed["status"], changed["level"]) == ("active", 1)
     assert changed["due_on"] == today.isoformat()
+    db.refresh(card)
+    assert card.lapses == 0
 
 
 def test_front_can_never_become_empty(client, make_card, db):

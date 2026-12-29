@@ -84,9 +84,10 @@ def test_same_id_at_the_same_time(client, db, make_card, monkeypatch):
     [
         {"status": "graduated", "level": 7},
         {"status": "rework"},
+        {"status": "removed"},
         {"status": "active", "level": 3, "due_on": TODAY + timedelta(days=1)},
     ],
-    ids=["graduated", "rework", "not-due"],
+    ids=["graduated", "rework", "removed", "not-due"],
 )
 def test_stale_answer_from_another_device(client, db, make_card, state):
     card = make_card(**state)

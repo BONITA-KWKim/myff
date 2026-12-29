@@ -50,14 +50,18 @@ cd frontend && npm test && npm run build && npm run e2e
 
 ## 배포
 
-설계서 8장을 따른다. Supabase와 Google Cloud 계정이 준비된 뒤에 할 일:
+Vercel이 저장소의 `Dockerfile`로 화면과 서버를 함께 빌드해 실행한다. Supabase 계정이 준비된 뒤에 할 일:
 
 1. Supabase 프로젝트에서 신규 가입을 막고, 비공개 버킷 `media`를 만들고, 로그인 주소(Site URL)를 배포 주소로 바꾼다.
-2. `DATABASE_URL`을 세션 모드 주소로 두고 `uv run alembic upgrade head`, `create_user`를 실행한다. Vercel에서는 그 뒤의 DB 변경을 서버가 켜질 때 자동으로 적용한다.
-3. 이미지를 빌드한다. Cloud Run은 x86_64라서 Apple Silicon에서는 `--platform`이 필요하다.
+2. `DATABASE_URL`을 세션 모드 주소로 두고 `uv run alembic upgrade head`, `create_user`를 실행한다. 그 뒤의 DB 변경은 배포된 서버가 켜질 때 자동으로 적용한다.
+3. Vercel에 저장소를 연결하고, `.env.example`의 값을 환경 변수로 넣는다. `VITE_SUPABASE_URL`은 넣지 않는다. `DATABASE_URL`은 트랜잭션 모드 주소다. 실행 지역은 `vercel.json`에 있다.
 
-   ```bash
-   docker build --platform linux/amd64 -t myff .
-   ```
+`main`에 합치면 자동으로 배포한다. PR마다 GitHub Actions가 서버와 화면 테스트를 돌린다(`npm run e2e`는 빠져 있어 직접 돌린다).
 
-4. 서버 전용 값은 Secret Manager에 넣고 Cloud Run에 연결한다. `VITE_SUPABASE_PUBLISHABLE_KEY`도 환경 변수로 넣는다. 서버가 화면에 넣어 준다. 앱의 `DATABASE_URL`은 트랜잭션 모드 주소다. 메모리는 1GiB로 둔다(`--memory 1Gi`).
+## 백업 되돌리기
+
+설정 화면의 `전체 내보내기`로 받은 파일을 빈 DB에 넣는다. `ALLOWED_USER_ID`는 예전 계정과 같아야 한다. 사진과 음성 파일은 백업에 들어 있지 않다.
+
+```bash
+cd backend && uv run alembic upgrade head && uv run python -m scripts.import_backup 백업파일.json
+```

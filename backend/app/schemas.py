@@ -219,6 +219,10 @@ class AudioIn(BaseModel):
     card_id: UUID
 
 
+class VoiceSample(BaseModel):
+    url: str
+
+
 class ImageCandidate(BaseModel):
     source_url: str = Field(pattern=r"^https://images\.pexels\.com/")
     attribution: str = Field(max_length=300)

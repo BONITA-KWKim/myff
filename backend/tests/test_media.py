@@ -138,3 +138,23 @@ def test_audio(client, make_card, monkeypatch):
     response = client.post("/api/audio", json=body)
     assert response.status_code == 200
     assert response.json()["word_audio_url"].endswith(".mp3")
+
+
+def test_voice_sample(client, monkeypatch, files):
+    assert client.get("/api/voices/Puck").status_code == 503
+
+    monkeypatch.setattr(settings, "tts_enabled", True)
+    assert client.get("/api/voices/Nobody").status_code == 422
+
+    monkeypatch.setattr(tts, "_synthesize", lambda *args: 1 / 0)
+    assert client.get("/api/voices/Puck").status_code == 502
+
+    calls = []
+    monkeypatch.setattr(tts, "_synthesize", lambda *args: calls.append(args) or b"mp3")
+    first = client.get("/api/voices/Puck")
+    second = client.get("/api/voices/Puck")
+
+    assert first.status_code == second.status_code == 200
+    assert first.json() == second.json()
+    assert first.json()["url"].endswith(".mp3")
+    assert calls == [(tts.SAMPLE_TEXT, "en-US", "en-US-Chirp3-HD-Puck")]

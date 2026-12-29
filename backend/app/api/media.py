@@ -11,7 +11,7 @@ from app.core.config import settings
 from app.core.db import Db
 from app.core.profile import CurrentCourse
 from app.models import Card, Media
-from app.schemas import AudioIn, CardOut, ImageCandidate, ImageOut
+from app.schemas import AudioIn, CardOut, ImageCandidate, ImageOut, Voice, VoiceSample
 from app.services import images, storage, tts
 from app.services.cards import cards_out
 
@@ -31,6 +31,22 @@ def create_audio(body: AudioIn, db: Db, user_id: UserId) -> CardOut:
     if not all(getattr(card, name) for name in tts.texts(card)):
         raise HTTPException(502, "음성을 만들지 못했습니다.")
     return cards_out([card])[0]
+
+
+@router.get("/voices/{voice}")
+def voice_sample(voice: Voice, db: Db, user_id: UserId) -> VoiceSample:
+    if not settings.tts_enabled:
+        raise HTTPException(503, "음성 기능이 꺼져 있습니다.")
+    failed = "음성을 만들지 못했습니다."
+    try:
+        media = tts.sample(db, user_id, voice)
+    except Exception as e:
+        logging.getLogger(__name__).exception(failed)
+        raise HTTPException(502, failed) from e
+    if media is None:
+        raise HTTPException(502, failed)
+    path = media.storage_path
+    return VoiceSample(url=storage.signed_urls([path])[path])
 
 
 @router.get("/images/search")

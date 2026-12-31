@@ -55,7 +55,7 @@ def draft_card(body: DraftIn, course: CurrentCourse) -> CardDraft:
     if not settings.gemini_api_key:
         raise HTTPException(503, "AI 초안 기능이 설정되지 않았습니다.")
     try:
-        return ai.draft_senses(body.word, course.language_code)
+        return ai.draft_senses(body.word, course.language_code, body.sentence)
     except ai.AiError as e:
         raise HTTPException(502, "AI 초안을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.") from e
 

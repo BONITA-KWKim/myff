@@ -23,6 +23,12 @@ Give at most 3 senses of the word, most common first. For each sense:
   replaced by ____ and the word left visible
 - image_query: a concrete image search query in {language}
 """
+# 읽던 글에서 만난 단어는 가장 흔한 뜻이 아니라 그 글의 뜻부터 받는다.
+CONTEXT = """
+The learner met the word in this sentence: {sentence}
+Put the sense it has there first, and for that sense use exactly this sentence as sentence,
+cloze_front and cloze_other. If the word is inflected there, blank out the inflected form.
+"""
 
 log = logging.getLogger(__name__)
 
@@ -31,7 +37,10 @@ class AiError(Exception):
     pass
 
 
-def draft_senses(word: str, language_code: str) -> CardDraft:
+def draft_senses(word: str, language_code: str, sentence: str = "") -> CardDraft:
+    prompt = PROMPT.format(word=word, language=language_code)
+    if sentence:
+        prompt += CONTEXT.format(sentence=sentence)
     config = types.GenerateContentConfig(
         response_mime_type="application/json",
         response_json_schema=CardDraft.model_json_schema(),
@@ -44,7 +53,7 @@ def draft_senses(word: str, language_code: str) -> CardDraft:
             try:
                 response = client.models.generate_content(
                     model=settings.gemini_model,
-                    contents=PROMPT.format(word=word, language=language_code),
+                    contents=prompt,
                     config=config,
                 )
             # SDK가 httpx2·httpx 예외를 감싸지 않고 그대로 던져서 넓게 잡는다.

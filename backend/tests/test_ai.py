@@ -54,6 +54,13 @@ def test_draft(gemini):
     assert config.response_mime_type == "application/json"
     assert config.response_json_schema == ai.CardDraft.model_json_schema()
     assert "perro" in gemini.calls[0]["contents"]
+    assert "met the word" not in gemini.calls[0]["contents"]
+
+
+def test_draft_with_the_sentence_it_came_from(gemini):
+    gemini.answers = [GOOD]
+    ai.draft_senses("banco", "es-ES", "Se sentó en un {banco} del parque.")
+    assert "Se sentó en un {banco} del parque." in gemini.calls[0]["contents"]
 
 
 @pytest.mark.parametrize(

@@ -1,4 +1,5 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { api, type Schemas } from "../api/client";
 import { sidesName } from "../sides";
@@ -21,9 +22,10 @@ type Props = {
   today: Schemas["TodayOut"];
   stats: UseQueryResult<Schemas["StatsOut"]>;
   onStart: () => void;
+  undo?: ReactNode;
 };
 
-export default function Dashboard({ today, stats, onStart }: Props) {
+export default function Dashboard({ today, stats, onStart, undo }: Props) {
   const data = stats.data;
   const { date, reviews, new_cards, overdue_count, rework_count } = today;
   const n = reviews.length + new_cards.length;
@@ -72,11 +74,13 @@ export default function Dashboard({ today, stats, onStart }: Props) {
       </section>
 
       <div className="grid gap-11 pt-9 sm:grid-cols-2 sm:gap-x-10">
+        {undo && <div className="col-span-full">{undo}</div>}
         {rework_count > 0 && <Rework count={rework_count} />}
         {data ? (
           <>
             <Upcoming date={date} counts={[n, ...data.upcoming]} />
             <History date={date} history={data.history} />
+            <Accuracy levels={data.accuracy} />
           </>
         ) : (
           stats.isError && (
@@ -240,6 +244,54 @@ function History({ date, history }: { date: string; history: number[] }) {
         ))}
         많이
       </div>
+    </section>
+  );
+}
+
+/** 2~7칸에서 다시 본 카드를 맞힌 비율. 한국어를 먼저 본 답은 맞고 틀림에 넣지 않는다. */
+function Accuracy({ levels }: { levels: Schemas["LevelAccuracy"][] }) {
+  const correct = sum(levels.map((l) => l.correct));
+  const total = correct + sum(levels.map((l) => l.wrong));
+  const korean = sum(levels.map((l) => l.korean));
+  const percent = (part: number, whole: number) => Math.round((part / whole) * 100);
+  return (
+    <section className="col-span-full min-w-0">
+      <h2 className="text-xl font-bold">정답률</h2>
+      <p className="text-[15px] text-muted">
+        {total
+          ? `최근 30일 동안 쉬었다 다시 본 카드의 ${percent(correct, total)}%를 맞혔어요.`
+          : "2칸부터 다시 본 카드가 생기면 얼마나 기억하는지 보여 드려요."}
+        {total > 0 && korean > 0 && ` 한국어를 먼저 보고 맞힌 ${korean}번은 뺐어요.`}
+      </p>
+      {total > 0 && (
+        <ul className="mt-4 flex flex-col gap-2 tabular-nums">
+          {levels.map((l) => {
+            const answered = l.correct + l.wrong;
+            const rate = answered ? percent(l.correct, answered) : 0;
+            return (
+              <li
+                key={l.level}
+                // 줄마다 칸 너비를 같게 두어 세로로 맞춘다.
+                className="grid grid-cols-[5.5rem_1fr_8.5rem] items-center gap-x-3 text-[15px] whitespace-nowrap"
+              >
+                <span>
+                  <b>{l.level}칸</b>{" "}
+                  <span className="text-[13px] text-muted">{INTERVALS[l.level - 1]}일 뒤</span>
+                </span>
+                <div aria-hidden className="h-2 overflow-hidden rounded-full bg-soft">
+                  <div className="h-full bg-jade" style={{ width: `${rate}%` }} />
+                </div>
+                <span className="text-right">
+                  {answered > 0 && <b>{rate}%</b>}{" "}
+                  <span className="text-[13px] text-muted">
+                    {answered ? `${answered}번 중 ${l.correct}번` : "아직 없음"}
+                  </span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }

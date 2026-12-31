@@ -72,6 +72,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reviews/{review_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Undo Review
+         * @description 마지막 답을 되돌린다. 기록은 지우지 않고 표시만 한다.
+         */
+        delete: operations["undo_review_api_reviews__review_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cards/draft": {
         parameters: {
             query?: never;
@@ -161,7 +181,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Mark Known
+         * @description 후보와 아는 단어 사이만 오간다. 다른 상태의 단어는 그대로 둔다.
+         */
+        patch: operations["mark_known_api_words_patch"];
         trace?: never;
     };
     "/api/words/{word_id}": {
@@ -516,6 +540,11 @@ export interface components {
         DraftIn: {
             /** Word */
             word: string;
+            /**
+             * Sentence
+             * @default
+             */
+            sentence: string;
         };
         /** DraftSense */
         DraftSense: {
@@ -576,6 +605,36 @@ export interface components {
         ImportOut: {
             /** Added */
             added: number;
+        };
+        /**
+         * KnownIn
+         * @description 이미 아는 단어로 표시하거나(known) 다시 후보로 돌릴(candidate) 단어.
+         */
+        KnownIn: {
+            /**
+             * Known
+             * @default []
+             */
+            known: string[];
+            /**
+             * Candidate
+             * @default []
+             */
+            candidate: string[];
+        };
+        /**
+         * LevelAccuracy
+         * @description 한 칸의 간격만큼 쉰 카드에 답한 수. 되돌린 답은 세지 않는다.
+         */
+        LevelAccuracy: {
+            /** Level */
+            level: number;
+            /** Correct */
+            correct: number;
+            /** Korean */
+            korean: number;
+            /** Wrong */
+            wrong: number;
         };
         /** ReviewIn */
         ReviewIn: {
@@ -646,6 +705,8 @@ export interface components {
             history: number[];
             /** Graduated Words */
             graduated_words: number;
+            /** Accuracy */
+            accuracy: components["schemas"]["LevelAccuracy"][];
         };
         /** TodayOut */
         TodayOut: {
@@ -699,7 +760,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "candidate" | "learning" | "graduated";
+            status: "candidate" | "known" | "learning" | "graduated";
             /**
              * Source
              * @enum {string}
@@ -707,6 +768,8 @@ export interface components {
             source: "frequency" | "text" | "manual";
             /** Freq Rank */
             freq_rank: number | null;
+            /** Sentence */
+            sentence: string;
             /** Level */
             level?: number | null;
             /**
@@ -732,7 +795,7 @@ export interface components {
             /** Offset */
             offset: number;
             /** Statuses */
-            statuses: ("candidate" | "learning" | "graduated")[];
+            statuses: ("candidate" | "known" | "learning" | "graduated")[];
         };
     };
     responses: never;
@@ -830,6 +893,37 @@ export interface operations {
                 "application/json": components["schemas"]["ReviewIn"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_review_api_reviews__review_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -1121,6 +1215,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WordOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_known_api_words_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnownIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

@@ -4,6 +4,7 @@ from typing import Annotated, get_args
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query
+from sqlalchemy import func, update
 from sqlalchemy.dialects.postgresql import insert
 
 from app.core.db import Db
@@ -12,6 +13,7 @@ from app.models import Word
 from app.schemas import (
     ImportIn,
     ImportOut,
+    KnownIn,
     WordIn,
     WordOut,
     WordSet,
@@ -74,13 +76,25 @@ def add_word(body: WordIn, db: Db, course: CurrentCourse) -> WordOut:
     return word
 
 
+@router.patch("/words")
+def mark_known(body: KnownIn, db: Db, course: CurrentCourse) -> None:
+    """후보와 아는 단어 사이만 오간다. 다른 상태의 단어는 그대로 둔다."""
+    for ids, before, after in (
+        (body.known, "candidate", "known"),
+        (body.candidate, "known", "candidate"),
+    ):
+        where = (Word.course_id == course.id, Word.id.in_(ids), Word.status == before)
+        db.execute(update(Word).where(*where).values(status=after))
+    db.commit()
+
+
 @router.delete("/words/{word_id}")
 def remove_word(word_id: UUID, db: Db, course: CurrentCourse) -> None:
     """뺀 카드와 복습 기록이 딸려 있을 수 있어 지우지 않고 상태만 바꾼다."""
     word = db.scalar(words.visible(course, Word).where(Word.id == word_id))
     if word is None:
         raise HTTPException(404, "단어를 찾을 수 없습니다.")
-    if word.status != "candidate":
+    if word.status not in ("candidate", "known"):
         raise HTTPException(409, "카드가 있는 단어입니다. 카드를 먼저 빼 주세요.")
     word.status = "removed"
     db.commit()
@@ -91,7 +105,8 @@ def import_words(body: ImportIn, db: Db, course: CurrentCourse) -> ImportOut:
     if body.text:
         lemmas, source = words.lemmas_from_text(body.text, course.language_code), "text"
     elif body.top_n:
-        lemmas, source = words.top_lemmas(body.top_n, course.language_code), "frequency"
+        top = words.top_lemmas(body.top_n, course.language_code)
+        lemmas, source = dict.fromkeys(top, ""), "frequency"
     else:
         raise HTTPException(422, "글이나 가져올 단어 수를 입력해 주세요.")
     if not lemmas:
@@ -102,10 +117,19 @@ def import_words(body: ImportIn, db: Db, course: CurrentCourse) -> ImportOut:
             "course_id": course.id,
             "lemma": lemma,
             "source": source,
+            "sentence": sentence,
             "freq_rank": words.freq_rank(lemma, course.language_code),
         }
-        for lemma in lemmas
+        for lemma, sentence in lemmas.items()
     ]
-    added = db.scalars(insert(Word).on_conflict_do_nothing().returning(Word.id), rows).all()
+    stmt = insert(Word)
+    # 이미 있는 단어는 비어 있는 문장만 채운다.
+    stmt = stmt.on_conflict_do_update(
+        index_elements=[Word.course_id, Word.lemma],
+        set_={"sentence": stmt.excluded.sentence},
+        where=(Word.sentence == "") & (stmt.excluded.sentence != ""),
+    )
+    # created_at 기본값 now()는 트랜잭션 시작 시각이라, 이번에 새로 넣은 줄만 참이다.
+    added = db.scalars(stmt.returning(Word.created_at == func.now()), rows).all()
     db.commit()
-    return ImportOut(added=len(added))
+    return ImportOut(added=sum(added))

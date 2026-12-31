@@ -1,5 +1,6 @@
 """단어 뽑기, 기본형, 빈도. 단어 자르기가 필요한 언어는 줄이나 띄어쓰기로만 나눈다."""
 
+import re
 from collections.abc import Collection
 from functools import lru_cache
 from uuid import UUID
@@ -15,6 +16,19 @@ from app.services import storage
 UNSEGMENTED = {"ja", "zh"}
 # 단어 목록과 세트가 함께 쓰는 순서
 ORDER = (Word.freq_rank.asc().nulls_last(), Word.lemma)
+# 줄바꿈, 문장 부호 뒤의 띄어쓰기, 전각 부호 바로 뒤에서 자른다. 닫는 따옴표·괄호는 앞 문장에 둔다.
+# 간단히 자르기 때문에 "Sr." 같은 줄임말에서도 잘린다.
+SENTENCE_END = re.compile(
+    r"""\n+
+    |(?<=[.!?…])\s+(?!»(?:\s|$))     # 프랑스어는 » 앞을 띄운다
+    |(?<=[.!?…]["'”’“»«)\]])\s+
+    |(?<=[.!?…]\s»)\s+
+    |(?<=[。！？])(?![。！？」』”’）"'])
+    |(?<=[。！？][」』”’）"'])""",
+    re.VERBOSE,
+)
+# 마침표 없는 글은 통째로 한 문장이 되므로 이보다 길면 저장하지 않는다.
+MAX_SENTENCE = 500
 
 
 def _lang(language_code: str) -> str:
@@ -49,9 +63,23 @@ def _lemmas(tokens: list[str], lang: str) -> list[str]:
     )
 
 
-def lemmas_from_text(text: str, language_code: str) -> list[str]:
+def _tokens(text: str, lang: str) -> list[str]:
+    return text.split() if lang in UNSEGMENTED else wordfreq.tokenize(text, lang)
+
+
+def lemmas_from_text(text: str, language_code: str) -> dict[str, str]:
+    """기본형 → 처음 나온 문장. 순서는 글에 나온 순서다."""
     lang = _lang(language_code)
-    return _lemmas(text.split() if lang in UNSEGMENTED else wordfreq.tokenize(text, lang), lang)
+    first: dict[str, str] = {}
+    for sentence in SENTENCE_END.split(text):
+        sentence = sentence.strip()
+        tokens = _tokens(sentence, lang)
+        # 한 단어뿐인 줄(단어 목록)은 단어를 설명해 주지 않는다.
+        kept = sentence if len(tokens) > 1 and len(sentence) <= MAX_SENTENCE else ""
+        for lemma in _lemmas(tokens, lang):
+            first[lemma] = first.get(lemma) or kept
+    # 일본어·중국어는 띄어쓰기 없이 붙은 덩어리가 문장에서 잘리므로, 단어는 글 전체에서 뽑는다.
+    return {w: first.get(w, "") for w in _lemmas(_tokens(text, lang), lang)}
 
 
 def top_lemmas(n: int, language_code: str) -> list[str]:
@@ -93,7 +121,7 @@ def card_info(db: Session, word_ids: Collection[UUID]) -> dict[UUID, dict]:
 
 
 def get_or_create(db: Session, course: Course, lemma: str) -> Word:
-    """똑같은 단어, 대소문자만 다른 단어 순서로 찾는다. 뺐던 단어면 다시 후보로 돌린다."""
+    """똑같은 단어, 대소문자만 다른 단어 순서로 찾는다. 뺐거나 아는 단어는 후보로 돌린다."""
     same = found = Word.lemma == lemma
     # 독일어는 대문자로 뜻이 갈린다(essen 먹다, Essen 음식).
     if _lang(course.language_code) != "de":
@@ -110,6 +138,6 @@ def get_or_create(db: Session, course: Course, lemma: str) -> Word:
             freq_rank=freq_rank(lemma, course.language_code),
         )
         db.add(word)
-    elif word.status == "removed":
+    elif word.status in ("removed", "known"):
         word.status = "candidate"
     return word

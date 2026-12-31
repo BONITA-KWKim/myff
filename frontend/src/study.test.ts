@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Schemas } from "./api/client";
-import { answered, ifCorrect, newRound, refreshed } from "./study";
+import { answered, ifCorrect, newRound, refreshed, withoutCurrent } from "./study";
 
 const card = (id: string, level = 3) => ({ id, level }) as Schemas["CardOut"];
 const TODAY = "2026-12-24";
@@ -39,6 +39,12 @@ describe("answered", () => {
       expect(answered(round, out, correct, TODAY)).toMatchObject({ at: 1, again: [] });
     }
   });
+});
+
+test("보던 카드를 빼면 그 자리에 다음 카드가 온다", () => {
+  const round = { ...newRound([card("a"), card("b"), card("c")]), at: 1 };
+  const next = withoutCurrent(round);
+  expect([next.at, next.cards.map((c) => c.id)]).toEqual([1, ["a", "c"]]);
 });
 
 test("새 주소를 쓰되, 틀려서 내려간 레벨은 되돌리지 않는다", () => {

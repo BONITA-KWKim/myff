@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link } from "react-router";
 import { api, type Schemas } from "../api/client";
+import { TYPING_KEY } from "../study";
 
 type Settings = Schemas["SettingsOut"];
 
@@ -173,6 +174,23 @@ export default function Settings() {
           </Link>
         )}
       </form>
+
+      <section className="flex flex-col items-start gap-2">
+        <h2 className="text-lg font-bold">학습 방법</h2>
+        <label className="flex min-h-11 items-center gap-2">
+          <input
+            type="checkbox"
+            className="size-5 accent-accent"
+            defaultChecked={localStorage.getItem(TYPING_KEY) === "1"}
+            onChange={(e) => localStorage.setItem(TYPING_KEY, e.target.checked ? "1" : "")}
+          />
+          답을 직접 써 보기
+        </label>
+        <p className="text-sm text-muted">
+          단어를 묻는 카드에 쓰는 칸이 생기고, 뒤집으면 틀린 글자를 보여 줍니다. 쓰지 않고 넘어가도
+          되고, 맞음과 틀림은 지금처럼 직접 고릅니다. 이 기기에만 적용됩니다.
+        </p>
+      </section>
 
       {courses.data && courses.data.length > 1 && (
         <section className="flex flex-col items-start gap-2">

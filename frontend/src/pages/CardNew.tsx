@@ -2,6 +2,7 @@ import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-quer
 import { type FormEvent, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { api, type Schemas } from "../api/client";
+import { useLanguage } from "../components/CardFace";
 import ImagePicker, { IMAGE_SAVE_KEY } from "../components/ImagePicker";
 import PresetPicker from "../components/PresetPicker";
 import SentenceField from "../components/SentenceField";
@@ -10,7 +11,9 @@ import {
   BASIC_PRESETS,
   type Content,
   flip,
+  hideWords,
   PARTS,
+  segments,
   SENTENCE_PARTS,
   type Sides,
   sidesKey,
@@ -81,6 +84,14 @@ function CardForm({
   // 조각을 바꾸다 같은 조합이 되면 한 장만 만든다.
   const chosen = [...new Map(cards.map(({ sides }) => [sidesKey(sides), sides])).values()];
 
+  // 단어장에서 눌러 온 단어의 id와 그 단어를 만난 문장. 주소로 바로 열거나 저장하고 나면 없다.
+  // 저장 직후에는 지난 state가 잠깐 남을 수 있어, 빈 단어와는 맞추지 않는다.
+  const state = useLocation().state;
+  const picked = !!word && word === initialWord;
+  const wordId: string | undefined = picked ? state?.wordId : undefined;
+  const source: string = (picked && state?.sentence) || "";
+  const lang = useLanguage();
+
   function apply({ image_query, ...sense }: Schemas["DraftSense"]) {
     setFields((old) => ({ ...old, ...sense }));
     setImageQuery(image_query);
@@ -88,7 +99,10 @@ function CardForm({
 
   const draft = useMutation({
     mutationFn: (term: string) =>
-      api<Schemas["CardDraft"]>("/cards/draft", { method: "POST", body: { word: term } }),
+      api<Schemas["CardDraft"]>("/cards/draft", {
+        method: "POST",
+        body: { word: term, sentence: source },
+      }),
   });
   function askDraft() {
     if (!word.trim() || draft.isPending) return;
@@ -115,13 +129,12 @@ function CardForm({
       localStorage.setItem(SIDES_KEY, JSON.stringify(chosen));
       queryClient.invalidateQueries({ queryKey: ["today"] });
       queryClient.invalidateQueries({ queryKey: ["words"] });
-      onSaved(`'${word.trim()}' 카드 ${saved.length}장을 만들었습니다.`);
+      const spread = saved.length > 1 ? " 같은 단어의 카드는 하루에 한 장씩 나옵니다." : "";
+      onSaved(`'${word.trim()}' 카드 ${saved.length}장을 만들었습니다.${spread}`);
     },
   });
 
-  // 단어장에서 눌러 온 단어의 id. 주소로 바로 열거나 저장하고 나면 없다.
   const navigate = useNavigate();
-  const wordId: string | undefined = useLocation().state?.wordId;
   const removeWord = useMutation({
     mutationFn: () => api(`/words/${wordId}`, { method: "DELETE" }),
     onSuccess: () => {
@@ -209,7 +222,32 @@ function CardForm({
           >
             AI 초안 받기
           </button>
-          {wordId && word === initialWord && (
+          {source && (
+            <div>
+              <p className="text-sm text-muted">글에서 만난 문장</p>
+              <p lang={lang} className="font-word text-lg wrap-anywhere">
+                {source}
+              </p>
+              <p className="text-sm text-muted">AI 초안을 받을 때 이 문장도 함께 보냅니다.</p>
+              {needsSentence && fields.sentence !== source && (
+                <button
+                  type="button"
+                  className={LINK}
+                  onClick={() =>
+                    setFields({
+                      ...fields,
+                      sentence: source,
+                      cloze_front: hideWords(segments(source, lang), [word]),
+                      cloze_other: "",
+                    })
+                  }
+                >
+                  이 문장을 예문으로 쓰기
+                </button>
+              )}
+            </div>
+          )}
+          {wordId && (
             <button
               type="button"
               className={`${LINK} self-start`}

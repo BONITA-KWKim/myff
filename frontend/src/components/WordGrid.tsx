@@ -32,7 +32,14 @@ export const SIZES = [
   },
 ] as const;
 
-export default function WordGrid({ words, size }: { words: Word[]; size: (typeof SIZES)[number] }) {
+type Props = {
+  words: Word[];
+  size: (typeof SIZES)[number];
+  // 아는 단어를 고르는 중에만 준다. changes는 아직 저장하지 않은 것(id → 아는 단어인지)이다.
+  marking?: { changes: Map<string, boolean>; toggle: (word: Word) => void };
+};
+
+export default function WordGrid({ words, size, marking }: Props) {
   const [open, setOpen] = useState<Word | null>(null);
   // 긴 단어를 그 언어의 규칙대로 하이픈으로 나누려면 lang이 있어야 한다.
   const lang = useLanguage();
@@ -44,23 +51,42 @@ export default function WordGrid({ words, size }: { words: Word[]; size: (typeof
       <ul className={`grid gap-2 sm:gap-3 ${size.cols}`}>
         {words.map((word) => (
           <li key={word.id} className="min-w-0">
-            {word.status === "candidate" ? (
-              <Link
-                className={`${tile} bg-soft text-muted`}
-                to={`/cards/new?word=${encodeURIComponent(word.lemma)}`}
-                state={{ wordId: word.id }}
-                aria-label={`${word.lemma} 카드 만들기`}
-              >
-                <span lang={lang} className={`${lemma} font-medium`}>
-                  {word.lemma}
-                </span>
-                <span className="text-xs sm:text-sm">카드 만들기</span>
-              </Link>
+            {word.status === "candidate" || word.status === "known" ? (
+              marking ? (
+                <MarkTile
+                  word={word}
+                  pressed={marking.changes.get(word.id) ?? word.status === "known"}
+                  className={tile}
+                  lemmaClass={lemma}
+                  lang={lang}
+                  onClick={() => marking.toggle(word)}
+                />
+              ) : (
+                // 아는 단어도 카드를 만들 수 있다. 끝난 것이라 바탕을 비워 차분하게 보인다.
+                <Link
+                  className={`${tile} text-muted ${word.status === "known" ? "border border-line bg-sheet" : "bg-soft"}`}
+                  to={`/cards/new?word=${encodeURIComponent(word.lemma)}`}
+                  state={{ wordId: word.id, sentence: word.sentence }}
+                  aria-label={
+                    word.status === "known"
+                      ? `${word.lemma}, 아는 단어, 카드 만들기`
+                      : `${word.lemma} 카드 만들기`
+                  }
+                >
+                  <span lang={lang} className={`${lemma} font-medium`}>
+                    {word.lemma}
+                  </span>
+                  <span className="text-xs sm:text-sm">
+                    {word.status === "known" ? "아는 단어" : "카드 만들기"}
+                  </span>
+                </Link>
+              )
             ) : (
               <button
                 type="button"
-                className={`${tile} cursor-pointer border border-t-[3px] border-line bg-sheet ${word.status === "graduated" ? "border-t-accent" : "border-t-on-accent-muted"}`}
+                className={`${tile} cursor-pointer border border-t-[3px] border-line bg-sheet disabled:cursor-default disabled:opacity-40 ${word.status === "graduated" ? "border-t-accent" : "border-t-on-accent-muted"}`}
                 aria-label={`${word.lemma} 카드 보기`}
+                disabled={!!marking}
                 onClick={() => setOpen(word)}
               >
                 {word.image_url && (
@@ -90,6 +116,33 @@ export default function WordGrid({ words, size }: { words: Word[]; size: (typeof
       </ul>
       {open && <WordDialog word={open} onClose={() => setOpen(null)} />}
     </>
+  );
+}
+
+type MarkTileProps = {
+  word: Word;
+  pressed: boolean;
+  className: string;
+  lemmaClass: string;
+  lang?: string;
+  onClick: () => void;
+};
+
+/** 눌러서 아는 단어로 표시하거나 푼다. 색을 못 가려도 알 수 있게 체크 표시를 붙인다. */
+function MarkTile({ word, pressed, className, lemmaClass, lang, onClick }: MarkTileProps) {
+  return (
+    <button
+      type="button"
+      className={`${className} cursor-pointer border-2 ${pressed ? "border-accent bg-accent text-on-accent" : "border-dashed border-sage bg-soft text-muted"}`}
+      aria-pressed={pressed}
+      aria-label={word.lemma}
+      onClick={onClick}
+    >
+      <span lang={lang} className={`${lemmaClass} font-medium`}>
+        {word.lemma}
+      </span>
+      <span className="text-xs sm:text-sm">{pressed ? "✓ 아는 단어" : "고르기"}</span>
+    </button>
   );
 }
 

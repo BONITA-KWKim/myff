@@ -82,8 +82,10 @@ test("이미지 주소를 못 받은 채로 카드를 고쳐도 이미지는 지
   });
   await page.goto(`/cards/${id}`);
   await expect(page.getByText(/이미지를 지금 불러올 수 없습니다/)).toBeVisible();
-  await page.getByLabel("내 기억 한 줄").fill("메모");
-  await page.getByRole("button", { name: "저장" }).click();
+  // 카드에 놓지 않은 내용은 접힌 칸에서 쓴다.
+  await page.getByText("카드에 안 보이는 내용").click();
+  await page.getByLabel("내 기억").fill("메모");
+  await page.getByRole("button", { name: "저장", exact: true }).click();
   await expect(page.getByRole("heading", { name: "카드 고치기" })).toBeHidden();
 
   const card = await (await page.request.get(`/api/cards/${id}`, { headers })).json();

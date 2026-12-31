@@ -126,8 +126,9 @@ test("글에서 뽑은 단어 가운데 아는 것을 한꺼번에 표시하고,
 
   await page.getByRole("button", { name: /^빈칸 → 다른 빈칸/ }).click();
   await page.getByRole("button", { name: "이 문장을 예문으로 쓰기" }).click();
-  await expect(page.getByLabel("예문")).toHaveValue(sentence);
-  const blank = page.getByRole("group", { name: /첫째 빈칸/ }).getByRole("button", { name: cat });
+  const front = page.getByRole("group", { name: "빈칸 문장", exact: true });
+  await expect(front.getByRole("button", { name: mouse })).toBeVisible();
+  const blank = front.getByRole("button", { name: cat });
   await expect(blank).toHaveAttribute("aria-pressed", "true");
   await page.screenshot({ path: info.outputPath("sentence.png"), fullPage: true });
 

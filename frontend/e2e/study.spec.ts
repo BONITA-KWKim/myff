@@ -15,7 +15,9 @@ test("언어를 고르고, 카드를 만들고, 복습하면 다음 복습일이
   await expect(page.getByLabel("단어", { exact: true })).toHaveValue(word);
   await page.getByLabel("뜻 (원문)").fill("Animal que ladra y vive con personas.");
   await page.getByLabel("뜻 (한국어)").fill("개");
-  await page.getByLabel("내 기억 한 줄").fill("할머니 댁 흰둥이");
+  // 두 카드에 함께 있는 내용은 한 곳에만 쓰면 된다.
+  await page.getByLabel("내 기억").first().fill("할머니 댁 흰둥이");
+  await expect(page.getByLabel("내 기억").last()).toHaveValue("할머니 댁 흰둥이");
 
   // 처음에는 두 장이 골라져 있고, 이미지 없이는 이미지 카드를 만들 수 없다.
   await button("저장").click();
@@ -26,12 +28,32 @@ test("언어를 고르고, 카드를 만들고, 복습하면 다음 복습일이
   await button(/^이미지 → 단어/).click();
   await expect(page.getByText(/2번째 카드/)).toBeHidden();
   await button(/^빈칸 → 다른 빈칸/).click();
-  await page.getByLabel("예문").fill(`Mi ${word} ladra mucho.`);
-  await page.getByRole("group", { name: /다른 빈칸/ }).getByRole("button", { name: "ladra" }).click();
-  await expect(page.getByRole("region", { name: "앞면" })).toContainText("ladra mucho.");
-  await expect(page.getByRole("region", { name: "앞면" })).not.toContainText(word);
-  await expect(page.getByRole("region", { name: "뒷면" })).toContainText(`Mi ${word}`);
-  await expect(page.getByRole("region", { name: "뒷면" })).not.toContainText("ladra");
+  await page.getByLabel("예문").first().fill(`Mi ${word} ladra mucho.`);
+  await page.keyboard.press("Enter");
+  const blank = (side: string, name: string) =>
+    page.getByRole("region", { name: side }).getByRole("button", { name, exact: true });
+  await expect(blank("앞면", word)).toHaveAttribute("aria-pressed", "true");
+  await expect(blank("뒷면", word)).toBeDisabled(); // 뒷면에서는 앞면의 답이다.
+  // 빈칸은 여러 개 고를 수 있고, 다시 누르면 풀린다. 다른 면의 빈칸을 누르면 옮겨 온다.
+  await blank("뒷면", "ladra").click();
+  await blank("뒷면", "mucho").click();
+  await blank("앞면", "Mi").click();
+  await blank("앞면", "mucho").click();
+  await expect(blank("앞면", "mucho")).toHaveAttribute("aria-pressed", "true");
+  await expect(blank("뒷면", "mucho")).toHaveAttribute("aria-pressed", "false");
+  await page.screenshot({ path: info.outputPath("blanks.png"), fullPage: true });
+  await blank("앞면", "Mi").click();
+  await blank("앞면", "mucho").click();
+  await blank("뒷면", "mucho").click();
+  // 문장을 고쳐도 고른 빈칸은 따라간다.
+  await page.getByRole("button", { name: "문장 고치기" }).first().click();
+  await expect(page.getByLabel("예문")).toBeFocused();
+  await page.getByLabel("예문").fill(`Mi ${word} ladra muy mucho.`);
+  await button("다 썼어요").click();
+  await expect(blank("앞면", word)).toHaveAttribute("aria-pressed", "true");
+  await expect(blank("뒷면", "ladra")).toHaveAttribute("aria-pressed", "true");
+  await expect(blank("뒷면", "mucho")).toHaveAttribute("aria-pressed", "true");
+  await expect(blank("뒷면", "muy")).toHaveAttribute("aria-pressed", "false");
   await page.screenshot({ path: info.outputPath("new.png"), fullPage: true });
   await button("저장").click();
   await expect(page.getByText("카드 1장을 만들었습니다.")).toBeVisible();
@@ -167,6 +189,21 @@ test("답을 써 보고, 학습 중에 카드를 고치고, 방금 한 답을 �
   await button("카드 고치기").click();
   const editor = page.getByRole("dialog", { name: "카드 고치기" });
   await editor.getByLabel("뜻 (한국어)").fill("멍멍이");
+  // 창 안에 연 이미지 창을 닫아도 고치던 창은 남는다.
+  await editor.getByText("조각 바꾸기").click();
+  const picture = editor
+    .getByRole("group", { name: "뒷면에 놓을 조각" })
+    .getByRole("button", { name: "이미지" });
+  await picture.click();
+  for (const close of [() => button("닫기").last().click(), () => page.keyboard.press("Escape")]) {
+    await button("이미지 넣기").click();
+    await expect(page.getByRole("dialog", { name: "이미지 고르기" })).toBeVisible();
+    await page.screenshot({ path: info.outputPath("image-dialog.png") });
+    await close();
+    await expect(page.getByRole("dialog", { name: "이미지 고르기" })).toBeHidden();
+    await expect(editor.getByLabel("뜻 (한국어)")).toHaveValue("멍멍이");
+  }
+  await picture.click();
   await page.screenshot({ path: info.outputPath("edit-dialog.png") });
   await editor.getByRole("button", { name: "저장" }).click();
   await expect(editor).toBeHidden();

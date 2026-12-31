@@ -20,6 +20,7 @@ test("4MB가 넘는 사진은 줄여서 올린다", async ({ page }) => {
   await expect(page.getByText("저장했습니다.")).toBeVisible();
   await page.goto("/cards/new");
 
+  await page.getByRole("button", { name: "이미지 넣기" }).click();
   const input = page.getByLabel(/^내 파일 올리기/);
   await expect(input).toBeVisible();
   // 큰 파일은 테스트와 주고받지 않고 화면 안에서 만든다. 잡음은 거의 압축되지 않는다.
@@ -51,7 +52,9 @@ test("4MB가 넘는 사진은 줄여서 올린다", async ({ page }) => {
   });
   expect(original).toBeGreaterThan(4 * 1024 * 1024);
 
-  await expect(page.getByAltText("저장될 이미지")).toBeVisible();
+  // 올리면 창이 닫히고 카드에 보인다.
+  await expect(page.getByAltText("이미지 바꾸기")).toBeVisible();
+  await expect(input).toBeHidden();
   const sent = Number(await page.locator("body").getAttribute("data-sent"));
   expect(sent).toBeGreaterThan(0);
   expect(sent).toBeLessThan(4_500_000);

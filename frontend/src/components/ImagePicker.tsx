@@ -37,23 +37,11 @@ export default function ImagePicker({
   });
 
   return (
-    <fieldset className="flex min-w-0 flex-col gap-3">
-      <legend className="mb-1.5">이미지</legend>
-
+    <div className="flex flex-col gap-3">
       {value && (
-        <div className="flex flex-col items-start gap-2">
-          {/* 파일 저장소가 멈춘 동안에는 주소가 비어 온다. */}
-          {value.url ? (
-            <img src={value.url} alt="저장될 이미지" className="max-h-80 max-w-full rounded-md" />
-          ) : (
-            <p className="text-sm text-muted">
-              이미지를 지금 불러올 수 없습니다. 저장해도 그대로 남습니다.
-            </p>
-          )}
-          <button type="button" className="btn" onClick={() => onChange(null)}>
-            이미지 빼기
-          </button>
-        </div>
+        <button type="button" className="btn self-start" onClick={() => onChange(null)}>
+          이미지 빼기
+        </button>
       )}
 
       <label className="flex flex-col gap-1.5">
@@ -145,6 +133,6 @@ export default function ImagePicker({
           {save.error?.message}
         </p>
       )}
-    </fieldset>
+    </div>
   );
 }

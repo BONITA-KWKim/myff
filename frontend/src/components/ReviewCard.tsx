@@ -7,6 +7,7 @@ import { ifCorrect, INTERVALS, type Round, TYPING_KEY } from "../study";
 import { compare, typedAnswer } from "../typing";
 import AudioButton, { play } from "./AudioButton";
 import CardFace, { useLanguage } from "./CardFace";
+import Dialog from "./Dialog";
 
 const FACE =
   "col-start-1 row-start-1 flex min-h-[360px] min-w-0 flex-col items-center overflow-hidden rounded-lg border border-line bg-sheet text-center wrap-anywhere shadow-[0_2px_0_var(--color-line),0_7px_0_-3px_var(--color-mist),0_8px_0_-3px_var(--color-sage-light)] backface-hidden";
@@ -222,7 +223,10 @@ export default function ReviewCard({ card, round, undo, undoing, onAnswered, onR
         )}
       </div>
       {editing && (
-        <EditDialog id={card.id} onClose={() => setEditing(false)} onRemoved={onRemoved} />
+        // 화면을 옮기지 않고 고쳐, 보던 자리와 쓴 답이 그대로 남는다.
+        <Dialog title="카드 고치기" onClose={() => setEditing(false)}>
+          <CardEditor id={card.id} onSaved={() => setEditing(false)} onRemoved={onRemoved} />
+        </Dialog>
       )}
 
       {/* 엄지가 닿는 메뉴 바로 위에 고정해 버튼 자리가 바뀌지 않게 한다. */}
@@ -305,38 +309,6 @@ function Typed({ typed, answer }: { typed: string; answer: string }) {
         {right ? "정확히 썼어요." : "내가 쓴 답이에요. 밑줄은 빠진 글자예요."}
       </p>
     </div>
-  );
-}
-
-/** 화면을 옮기지 않고 고친다. 보던 자리와 쓴 답이 그대로 남는다. */
-function EditDialog({
-  id,
-  onClose,
-  onRemoved,
-}: {
-  id: string;
-  onClose: () => void;
-  onRemoved: () => void;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    ref.current?.showModal();
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      aria-labelledby="edit-title"
-      className="m-auto w-[min(40rem,calc(100%-2rem))] rounded-lg border border-line bg-sheet p-5 text-ink backdrop:bg-ink/40"
-      onClose={onClose}
-    >
-      <form method="dialog" className="mb-4 flex items-center justify-between">
-        <h2 id="edit-title" className="text-xl font-bold">
-          카드 고치기
-        </h2>
-        <button className="btn">닫기</button>
-      </form>
-      <CardEditor id={id} onSaved={onClose} onRemoved={onRemoved} />
-    </dialog>
   );
 }
 

@@ -1,23 +1,28 @@
 import { useMutation } from "@tanstack/react-query";
-import { Fragment, useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { api, type Schemas } from "../api/client";
+import { CardEditor } from "../pages/CardEdit";
 import { answerOf, question, shownSides } from "../sides";
-import { ifCorrect, INTERVALS, type Round } from "../study";
+import { ifCorrect, INTERVALS, type Round, TYPING_KEY } from "../study";
+import { compare, typedAnswer } from "../typing";
 import AudioButton, { play } from "./AudioButton";
-import CardFace from "./CardFace";
+import CardFace, { useLanguage } from "./CardFace";
 
 const FACE =
   "col-start-1 row-start-1 flex min-h-[360px] min-w-0 flex-col items-center overflow-hidden rounded-lg border border-line bg-sheet text-center wrap-anywhere shadow-[0_2px_0_var(--color-line),0_7px_0_-3px_var(--color-mist),0_8px_0_-3px_var(--color-sage-light)] backface-hidden";
 const CONTENT = "flex w-full flex-1 flex-col items-center justify-center gap-4 p-5";
+const LINK = "min-h-11 cursor-pointer underline underline-offset-4";
 
 type Props = {
   card: Schemas["CardOut"];
   round: Round;
-  onAnswered: (result: Schemas["ReviewOut"], correct: boolean) => void;
+  undo: ReactNode; // 앞 카드의 답을 되돌리는 버튼
+  undoing: boolean;
+  onAnswered: (result: Schemas["ReviewOut"], answer: Schemas["ReviewIn"]) => void;
+  onRemoved: () => void;
 };
 
-export default function ReviewCard({ card, round, onAnswered }: Props) {
+export default function ReviewCard({ card, round, undo, undoing, onAnswered, onRemoved }: Props) {
   const total = round.cards.length;
   const [back, setBack] = useState(false); // 지금 보이는 면
   const [revealed, setRevealed] = useState(false); // 정답을 한 번이라도 봤는지
@@ -31,7 +36,7 @@ export default function ReviewCard({ card, round, onAnswered }: Props) {
       api<Schemas["ReviewOut"]>("/reviews", { method: "POST", body }),
     retry: 2,
     networkMode: "always", // 연결이 끊겨도 멈춰 있지 않고 다시 보내기 버튼을 보여 준다.
-    onSuccess: (result, { correct }) => onAnswered(result, correct),
+    onSuccess: onAnswered,
   });
   const answer = (correct: boolean) =>
     send.mutate({
@@ -46,6 +51,14 @@ export default function ReviewCard({ card, round, onAnswered }: Props) {
   // 한국어 뜻이 카드에 놓여 있으면 따로 볼 필요가 없다.
   const korean = !!card.meaning_ko && ![...sides.front, ...sides.back].includes("meaning");
 
+  // 설정에서 켜면 단어를 묻는 카드에 답을 써 볼 칸을 둔다. 채점은 그대로 직접 한다.
+  const lang = useLanguage();
+  const [typing] = useState(() => localStorage.getItem(TYPING_KEY) === "1");
+  const expected = typing ? typedAnswer(sides, card, lang) : "";
+  const [typed, setTyped] = useState("");
+
+  const [editing, setEditing] = useState(false);
+
   const flip = () => {
     setBack(!back);
     setRevealed(true);
@@ -53,11 +66,13 @@ export default function ReviewCard({ card, round, onAnswered }: Props) {
   // 새로 보이는 면을 화면 낭독기가 읽도록 초점을 옮긴다. 뒤집을 때는 화면이 움직이지 않게 한다.
   const frontRef = useRef<HTMLElement>(null);
   const backRef = useRef<HTMLElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    (back ? backRef : frontRef).current?.focus({ preventScroll: revealed });
+    const front = (!revealed && inputRef.current) || frontRef.current;
+    (back ? backRef.current : front)?.focus({ preventScroll: revealed });
   }, [back, revealed]);
 
-  // "정답 보기"를 두 번 눌러 바로 답이 보내지지 않게 잠깐 막는다. 보낸 답은 되돌릴 수 없다.
+  // "정답 보기"를 두 번 눌러 바로 답이 보내지지 않게 잠깐 막는다.
   const [ready, setReady] = useState(false);
   useEffect(() => {
     if (!revealed) return;
@@ -119,7 +134,7 @@ export default function ReviewCard({ card, round, onAnswered }: Props) {
       <div
         className="cursor-pointer perspective-[1400px]"
         onClick={(e) => {
-          const onControl = (e.target as Element).closest("button, a");
+          const onControl = (e.target as Element).closest("button, a, input");
           // 글자를 고르는 중에는 뒤집지 않는다.
           if (!onControl && !getSelection()?.toString()) flip();
         }}
@@ -137,10 +152,34 @@ export default function ReviewCard({ card, round, onAnswered }: Props) {
               {!sides.front.length && (
                 <p>
                   앞면에 보여 줄 내용이 없습니다.{" "}
-                  <Link className="underline" to={`/cards/${card.id}`}>
+                  <button type="button" className={LINK} onClick={() => setEditing(true)}>
                     카드 고치기
-                  </Link>
+                  </button>
                 </p>
+              )}
+              {expected && (
+                <form
+                  className="w-full max-w-80"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    flip();
+                  }}
+                >
+                  <input
+                    ref={inputRef}
+                    className="field text-center font-word"
+                    lang={lang}
+                    aria-label={`${question(sides)} 답 쓰기`}
+                    placeholder="써 보기"
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={typed}
+                    readOnly={revealed}
+                    onChange={(e) => setTyped(e.target.value)}
+                  />
+                </form>
               )}
               {koreanHelp}
             </div>
@@ -159,6 +198,7 @@ export default function ReviewCard({ card, round, onAnswered }: Props) {
               정답
             </h2>
             <div className={CONTENT}>
+              {expected && typed.trim() && <Typed typed={typed} answer={expected} />}
               <CardFace parts={sides.back} card={card} marked={answerOf(sides, card)} />
               <AudioButton url={card.sentence_audio_url} label="문장" />
               {koreanHelp}
@@ -169,9 +209,21 @@ export default function ReviewCard({ card, round, onAnswered }: Props) {
       </div>
 
       <LevelPath level={card.level} />
-      <p className="text-center">
-        {revealed ? ifCorrect(card.level, usedKorean) : `지금 ${card.level}칸에 있는 카드예요.`}
-      </p>
+      <div className="flex flex-wrap items-center justify-center gap-x-5 text-center">
+        <p className="min-h-11 content-center">
+          {revealed ? ifCorrect(card.level, usedKorean) : `지금 ${card.level}칸에 있는 카드예요.`}
+        </p>
+        {/* 답을 보내는 중에 되돌리면 어느 답인지 헷갈리므로 숨긴다. */}
+        {send.isIdle && undo}
+        {send.isIdle && revealed && (
+          <button type="button" className={LINK} onClick={() => setEditing(true)}>
+            카드 고치기
+          </button>
+        )}
+      </div>
+      {editing && (
+        <EditDialog id={card.id} onClose={() => setEditing(false)} onRemoved={onRemoved} />
+      )}
 
       {/* 엄지가 닿는 메뉴 바로 위에 고정해 버튼 자리가 바뀌지 않게 한다. */}
       <div className="fixed inset-x-0 bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] border-t border-line bg-paper p-3 sm:bottom-0">
@@ -207,7 +259,7 @@ export default function ReviewCard({ card, round, onAnswered }: Props) {
               <button
                 type="button"
                 className="btn h-14 border-2 border-wrong text-lg font-bold text-wrong"
-                disabled={!ready || !send.isIdle}
+                disabled={!ready || !send.isIdle || undoing}
                 onClick={() => answer(false)}
               >
                 틀림
@@ -215,7 +267,7 @@ export default function ReviewCard({ card, round, onAnswered }: Props) {
               <button
                 type="button"
                 className="btn h-14 border-correct bg-correct text-lg font-bold text-white"
-                disabled={!ready || !send.isIdle}
+                disabled={!ready || !send.isIdle || undoing}
                 onClick={() => answer(true)}
               >
                 맞음
@@ -225,6 +277,66 @@ export default function ReviewCard({ card, round, onAnswered }: Props) {
         </div>
       </div>
     </div>
+  );
+}
+
+/** 쓴 답과 정답을 한 줄에 겹쳐 보여 준다. 색을 못 알아봐도 줄 모양으로 구분된다. */
+function Typed({ typed, answer }: { typed: string; answer: string }) {
+  const pieces = compare(typed, answer);
+  const right = pieces.every(({ kind }) => kind === "same");
+  return (
+    <div>
+      <p lang={useLanguage()} className="font-word text-2xl font-bold">
+        {pieces.map(({ text, kind }, i) =>
+          kind === "same" ? (
+            text
+          ) : kind === "extra" ? (
+            <del key={i} className="text-wrong">
+              {text}
+            </del>
+          ) : (
+            <ins key={i} className="text-jade underline-offset-4">
+              {text}
+            </ins>
+          ),
+        )}
+      </p>
+      <p className="text-sm text-muted">
+        {right ? "정확히 썼어요." : "내가 쓴 답이에요. 밑줄은 빠진 글자예요."}
+      </p>
+    </div>
+  );
+}
+
+/** 화면을 옮기지 않고 고친다. 보던 자리와 쓴 답이 그대로 남는다. */
+function EditDialog({
+  id,
+  onClose,
+  onRemoved,
+}: {
+  id: string;
+  onClose: () => void;
+  onRemoved: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="edit-title"
+      className="m-auto w-[min(40rem,calc(100%-2rem))] rounded-lg border border-line bg-sheet p-5 text-ink backdrop:bg-ink/40"
+      onClose={onClose}
+    >
+      <form method="dialog" className="mb-4 flex items-center justify-between">
+        <h2 id="edit-title" className="text-xl font-bold">
+          카드 고치기
+        </h2>
+        <button className="btn">닫기</button>
+      </form>
+      <CardEditor id={id} onSaved={onClose} onRemoved={onRemoved} />
+    </dialog>
   );
 }
 

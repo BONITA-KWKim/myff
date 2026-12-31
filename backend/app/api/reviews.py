@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
@@ -46,6 +47,46 @@ def create_review(body: ReviewIn, db: Db, profile: CurrentProfile) -> ReviewOut:
         card.status, card.level = result.status, result.level
         card.due_on, card.lapses = result.due_on, result.lapses
         if result.status == "graduated":
+            settle_word(db, card.sense.word)
+        db.commit()
+    return ReviewOut(card_id=card.id, status=card.status, level=card.level, due_on=card.due_on)
+
+
+@router.delete("/reviews/{review_id}")
+def undo_review(review_id: UUID, db: Db, profile: CurrentProfile) -> ReviewOut:
+    """마지막 답을 되돌린다. 기록은 지우지 않고 표시만 한다."""
+    log = db.scalar(
+        select(ReviewLog).where(ReviewLog.id == review_id, ReviewLog.user_id == profile.user_id)
+    )
+    if log is None:
+        raise HTTPException(404, "답한 기록을 찾을 수 없습니다.")
+    # 카드를 잠근 뒤에 기록을 다시 읽어야 동시에 온 되돌리기가 두 번 반영되지 않는다.
+    card = db.scalar(select(Card).where(Card.id == log.card_id).with_for_update(of=Card))
+    db.refresh(log)
+
+    # 다시 온 요청은 지금 상태만 돌려준다.
+    if not log.undone:
+        # 최근 둘: 이 답이 마지막인지, 앞선 답이 있는지 본다.
+        latest = db.scalars(
+            select(ReviewLog.id)
+            .where(ReviewLog.card_id == card.id, ~ReviewLog.undone)
+            .order_by(ReviewLog.answered_at.desc())
+            .limit(2)
+        ).all()
+        if latest[0] != log.id or card.level != log.level_after or card.status == "removed":
+            raise HTTPException(409, "이 답은 이제 되돌릴 수 없습니다.")
+
+        graduated = card.status == "graduated"
+        log.undone = True
+        card.level = log.level_before
+        if not log.correct and log.level_before >= 2:
+            card.lapses = max(card.lapses - 1, 0)
+        # 앞선 답이 없으면 새 카드였다. 예전 날짜는 남지 않으므로 오늘 다시 답하게 한다.
+        if len(latest) == 1:
+            card.status, card.due_on = "new", None
+        else:
+            card.status, card.due_on = "active", today_for(profile)
+        if graduated:
             settle_word(db, card.sense.word)
         db.commit()
     return ReviewOut(card_id=card.id, status=card.status, level=card.level, due_on=card.due_on)

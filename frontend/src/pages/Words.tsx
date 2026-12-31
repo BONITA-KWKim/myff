@@ -37,6 +37,42 @@ export default function Words() {
     () => SIZES.find((s) => s.name === localStorage.getItem(SIZE_KEY)) ?? SIZES[0],
   );
   const [allSets, setAllSets] = useState(false);
+  const [marking, setMarking] = useState(false);
+  // 쪽이나 세트를 옮겨도 남도록 여기 둔다. 지금 상태와 다른 것만 담는다.
+  const [changes, setChanges] = useState(() => new Map<string, boolean>());
+  const queryClient = useQueryClient();
+  const save = useMutation({
+    mutationFn: () => {
+      const ids = (known: boolean) => [...changes].filter((c) => c[1] === known).map(([id]) => id);
+      return api("/words", { method: "PATCH", body: { known: ids(true), candidate: ids(false) } });
+    },
+    onSuccess: async () => {
+      // 옛 상태가 잠깐 보이지 않게 새로 받은 뒤에 고르기를 끝낸다.
+      await queryClient.invalidateQueries({ queryKey: ["words"] });
+      stopMarking();
+    },
+  });
+
+  function stopMarking() {
+    setMarking(false);
+    setChanges(new Map());
+    save.reset();
+  }
+
+  function mark(list: Schemas["WordOut"][], known: (shown: boolean) => boolean) {
+    if (save.isPending) return;
+    setChanges((old) => {
+      const next = new Map(old);
+      for (const { id, status } of list) {
+        if (status !== "candidate" && status !== "known") continue;
+        const present = status === "known";
+        const value = known(next.get(id) ?? present);
+        if (value === present) next.delete(id);
+        else next.set(id, value);
+      }
+      return next;
+    });
+  }
 
   const sets = useQuery({
     queryKey: ["words", "sets"],
@@ -91,6 +127,7 @@ export default function Words() {
       : kindSets;
   const learning = current?.statuses.filter((s) => s === "learning").length ?? 0;
   const graduated = current?.statuses.filter((s) => s === "graduated").length ?? 0;
+  const known = current?.statuses.filter((s) => s === "known").length ?? 0;
   const lastPage = q
     ? words.isPlaceholderData || (words.data?.length ?? 0) < size.count
     : page >= pageCount - 1;
@@ -197,6 +234,7 @@ export default function Words() {
                 <h2 className="text-xl font-bold">{setName(current, setIndex, true)}</h2>
                 <p className="text-[15px] text-muted">
                   {current.statuses.length}개 가운데 학습 중 {learning}개, 졸업 {graduated}개
+                  {known > 0 && `, 아는 단어 ${known}개`}
                 </p>
               </>
             )
@@ -226,14 +264,14 @@ export default function Words() {
       <form
         key={q}
         role="search"
-        className="flex gap-2"
+        className="flex flex-wrap gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           show({ q: String(new FormData(e.currentTarget).get("q")).trim(), page: 0 });
         }}
       >
         <input
-          className="field min-w-0 flex-1"
+          className="field min-w-0 flex-[1_1_12rem]"
           type="search"
           name="q"
           aria-label="단어 검색"
@@ -242,6 +280,11 @@ export default function Words() {
           autoCapitalize="none"
         />
         <button className="btn">찾기</button>
+        {!marking && enabled && !!words.data?.length && (
+          <button type="button" className="btn" onClick={() => setMarking(true)}>
+            아는 단어 표시하기
+          </button>
+        )}
       </form>
 
       {enabled && words.isPending && <p role="status">불러오는 중…</p>}
@@ -251,7 +294,13 @@ export default function Words() {
         </p>
       )}
       {enabled && words.data?.length === 0 && <p className="text-muted">단어가 없습니다.</p>}
-      {enabled && words.data && <WordGrid words={words.data} size={size} />}
+      {enabled && words.data && (
+        <WordGrid
+          words={words.data}
+          size={size}
+          marking={marking ? { changes, toggle: (word) => mark([word], (on) => !on) } : undefined}
+        />
+      )}
 
       {enabled && hasPages && (
         <nav aria-label="페이지" className="flex justify-center gap-0.5 sm:gap-1">
@@ -284,6 +333,39 @@ export default function Words() {
             다음
           </button>
         </nav>
+      )}
+
+      {marking && (
+        // RoundEnd처럼 화면 아래(휴대폰에서는 메뉴 위)에 붙여 둔다.
+        <div className="sticky bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] flex flex-wrap justify-end gap-2 border-t border-line bg-paper py-3 sm:bottom-0">
+          <p role="status" className="w-full text-[15px] text-muted">
+            {changes.size ? `${changes.size}개를 바꿨어요.` : "아는 단어를 눌러 주세요."}
+          </p>
+          {save.isError && (
+            <p role="alert" className="w-full text-sm text-wrong">
+              {save.error.message}
+            </p>
+          )}
+          <button
+            type="button"
+            className="btn mr-auto"
+            disabled={save.isPending || !words.data?.length}
+            onClick={() => mark(words.data ?? [], () => true)}
+          >
+            이 화면 모두 고르기
+          </button>
+          <button type="button" className="btn" disabled={save.isPending} onClick={stopMarking}>
+            취소
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!changes.size || save.isPending}
+            onClick={() => save.mutate()}
+          >
+            저장
+          </button>
+        </div>
       )}
 
       <p className="text-xs text-muted">단어 빈도 자료: wordfreq (CC BY-SA 4.0)</p>

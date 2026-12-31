@@ -88,3 +88,50 @@ test("목소리를 고르고 들어 보기를 누르면 그 목소리의 샘플�
   await page.getByRole("button", { name: "들어 보기" }).click();
   await expect(page.locator("audio")).toBeVisible();
 });
+
+test("글에서 뽑은 단어 가운데 아는 것을 한꺼번에 표시하고, 원래 문장으로 카드를 만든다", async ({ page }, info) => {
+  const [cat, mouse] = [`gato${info.project.name}`, `rato${info.project.name}`];
+  const sentence = `Meu ${cat} viu ${mouse}.`;
+  await login(page, "/settings");
+  await page.getByLabel("학습 언어").selectOption("pt-BR");
+  await page.getByRole("button", { name: "저장" }).click();
+  await expect(page.getByText("저장했습니다.")).toBeVisible();
+
+  await page.getByRole("link", { name: "단어장", exact: true }).click();
+  const text = page.getByLabel("글에서 단어 뽑기");
+  await expect(page.getByRole("heading", { level: 1, name: /비어 있어요|가운데/ })).toBeVisible();
+  if (!(await text.isVisible())) await page.getByText("단어 넣기", { exact: true }).click();
+  await text.fill(`Olá!\n${sentence} Fim.`);
+  await page.getByRole("button", { name: "글에서 넣기" }).click();
+  await expect(page.getByText(/새 단어 \d+개를 넣었습니다/)).toBeVisible();
+
+  await page.getByRole("button", { name: "아는 단어 표시하기" }).click();
+  await page.getByRole("button", { name: "이 화면 모두 고르기" }).click();
+  const tile = (name: string) => page.getByRole("button", { name, exact: true });
+  await expect(tile(mouse)).toHaveAttribute("aria-pressed", "true");
+  await tile(cat).click();
+  await expect(tile(cat)).toHaveAttribute("aria-pressed", "false");
+  await page.screenshot({ path: info.outputPath("marking.png") });
+  await page.getByRole("button", { name: "저장" }).click();
+  await expect(page.getByRole("link", { name: `${mouse}, 아는 단어, 카드 만들기` })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("known.png"), fullPage: true });
+
+  await page.getByRole("link", { name: `${cat} 카드 만들기`, exact: true }).click();
+  await expect(page.getByText("글에서 만난 문장")).toBeVisible();
+  await expect(page.getByText(sentence)).toBeVisible();
+  // e2e 서버는 AI가 꺼져 있어, 함께 보내는지만 본다.
+  const asked = page.waitForRequest("**/api/cards/draft");
+  await page.getByRole("button", { name: "AI 초안 받기" }).click();
+  expect((await asked).postDataJSON()).toEqual({ word: cat, sentence });
+
+  await page.getByRole("button", { name: /^빈칸 → 다른 빈칸/ }).click();
+  await page.getByRole("button", { name: "이 문장을 예문으로 쓰기" }).click();
+  await expect(page.getByLabel("예문")).toHaveValue(sentence);
+  const blank = page.getByRole("group", { name: /첫째 빈칸/ }).getByRole("button", { name: cat });
+  await expect(blank).toHaveAttribute("aria-pressed", "true");
+  await page.screenshot({ path: info.outputPath("sentence.png"), fullPage: true });
+
+  // 다른 단어를 쓰면 문장은 사라진다.
+  await page.getByLabel("단어", { exact: true }).fill("outra");
+  await expect(page.getByText("글에서 만난 문장")).toBeHidden();
+});

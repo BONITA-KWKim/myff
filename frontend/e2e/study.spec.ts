@@ -4,6 +4,7 @@ import { login } from "./login";
 // 테스트 서버는 AI·음성·이미지 검색을 꺼 두므로, 외부 서비스 없이도 카드를 만들고 복습할 수 있는지 함께 확인한다.
 test("언어를 고르고, 카드를 만들고, 복습하면 다음 복습일이 정해진다", async ({ page }, info) => {
   const word = `perro${info.project.name}`; // 휴대폰·컴퓨터 테스트가 같은 DB를 쓴다
+  const second = `gato${info.project.name}`; // 같은 단어의 카드는 하루에 한 장만 나온다
 
   await login(page, "/settings");
   await page.getByLabel("학습 언어").selectOption("es-ES");
@@ -48,8 +49,8 @@ test("언어를 고르고, 카드를 만들고, 복습하면 다음 복습일이
   await place("앞면", "뜻 (한국어)").click();
   await expect(button("저장")).toBeDisabled();
   await place("뒷면", "단어").click();
-  await page.getByLabel("단어", { exact: true }).fill(word);
-  await page.getByLabel("뜻 (한국어)").fill("개");
+  await page.getByLabel("단어", { exact: true }).fill(second);
+  await page.getByLabel("뜻 (한국어)").fill("고양이");
   await button("저장").click();
   // 앞서 만들었다는 말이 남아 있으므로, 칸이 비는 것으로 저장이 끝났는지 본다.
   await expect(page.getByLabel("단어", { exact: true })).toHaveValue("");
@@ -76,14 +77,14 @@ test("언어를 고르고, 카드를 만들고, 복습하면 다음 복습일이
   await expect(side("앞면")).not.toHaveAttribute("inert");
   await page.getByText("빈칸에 들어갈 말은?").click();
   await expect(side("앞면")).toHaveAttribute("inert");
-  await button("맞음").click();
+  await button(/^맞음$/).click();
 
   // 직접 고른 카드: 한국어 뜻이 앞면이라 따로 볼 단추가 없다.
   await expect(page.getByText("어떤 단어일까요?")).toBeVisible();
-  await expect(page.getByText("개", { exact: true })).toBeVisible();
+  await expect(page.getByText("고양이", { exact: true })).toBeVisible();
   await expect(button("한국어 보기")).toBeHidden();
   await button("정답 보기").click();
-  await button("맞음").click();
+  await button(/^맞음$/).click();
 
   // 한 바퀴 끝: 남은 카드와 이유를 보여 준다. 그만해도 오늘 화면에서 다시 시작할 수 있다.
   await expect(page.getByRole("heading", { name: "2장을 다 봤어요" })).toBeVisible();
@@ -95,28 +96,112 @@ test("언어를 고르고, 카드를 만들고, 복습하면 다음 복습일이
 
   // 틀리면 다시 보기를 고를 수 있고, 다시 나온 카드를 바로 맞히면 끝난다.
   await button("정답 보기").click();
-  await button("틀림").click();
+  await button(/^틀림$/).click();
   await expect(page.getByText("틀렸어요")).toBeVisible();
   await button("1장 다시 보기").click();
   await expect(page.getByText("다시 보기", { exact: true })).toBeVisible();
   await expect(page.getByText("빈칸에 들어갈 말은?")).toBeVisible();
   await button("정답 보기").click();
-  await button("맞음").click();
+  await button(/^맞음$/).click();
   await expect(page.getByText("오늘 학습을 모두 끝냈습니다.")).toBeVisible();
 
   // 두 장 모두 레벨 2, 이틀 뒤
-  const due = await page.evaluate(async (lemma) => {
+  const due = await page.evaluate(async (lemmas) => {
     const key = Object.keys(localStorage).find((k) => k.endsWith("-auth-token"))!;
     const token = JSON.parse(localStorage.getItem(key)!).access_token;
     const get = (path: string) =>
       fetch(`/api${path}`, { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json());
-    const [{ id }] = await get(`/words?q=${lemma}`);
     const { date } = await get("/today");
-    const cards: { level: number; due_on: string }[] = await get(`/cards?word_id=${id}`);
-    return cards.map((c) => [c.level, (Date.parse(c.due_on) - Date.parse(date)) / 86_400_000]);
-  }, word);
+    const found = lemmas.map(async (lemma) => {
+      const [{ id }] = await get(`/words?q=${lemma}`);
+      const [card] = await get(`/cards?word_id=${id}`);
+      return [card.level, (Date.parse(card.due_on) - Date.parse(date)) / 86_400_000];
+    });
+    return Promise.all(found);
+  }, [word, second]);
   expect(due).toEqual([
     [2, 2],
     [2, 2],
+  ]);
+});
+
+test("답을 써 보고, 학습 중에 카드를 고치고, 방금 한 답을 되돌린다", async ({ page }, info) => {
+  const [dog, cat] = [`Hund${info.project.name}`, `Katze${info.project.name}`];
+  const button = (name: string | RegExp) => page.getByRole("button", { name });
+  page.on("dialog", (dialog) => dialog.accept());
+
+  await login(page, "/settings");
+  await page.getByLabel("학습 언어").selectOption("de-DE");
+  await button("저장").click();
+  await expect(page.getByText("저장했습니다.")).toBeVisible();
+  await page.getByLabel("답을 직접 써 보기").check();
+
+  const token = await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.endsWith("-auth-token"))!;
+    return JSON.parse(localStorage.getItem(key)!).access_token as string;
+  });
+  const headers = { Authorization: `Bearer ${token}` };
+  const make = (word: string, meaning_ko: string, ...cards: object[]) =>
+    page.request.post("/api/cards", { headers, data: { word, meaning_ko, cards } });
+  const toWord = { front: ["meaning"], back: ["word"] };
+  await make(dog, "개", toWord, toWord);
+  await make(cat, "고양이", toWord);
+
+  // 같은 단어로 만든 두 번째 카드는 오늘 나오지 않는다.
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "오늘은 2장이에요" })).toBeVisible();
+  await button("학습 시작").click();
+
+  // 쓰고 엔터를 누르면 뒤집히고, 틀린 글자와 빠진 글자를 보여 준다.
+  const input = page.getByRole("textbox", { name: /답 쓰기$/ });
+  await expect(input).toBeFocused();
+  await page.keyboard.type(dog.replace("Hund", "hunt"));
+  await page.screenshot({ path: info.outputPath("typing.png") });
+  await page.keyboard.press("Enter");
+  await expect(page.locator("del")).toHaveText("t");
+  await expect(page.locator("ins")).toHaveText("d");
+  await page.waitForTimeout(500); // 카드가 다 뒤집힌 뒤에 찍는다.
+  await page.screenshot({ path: info.outputPath("typed.png") });
+
+  // 고치고 돌아와도 보던 자리와 쓴 답이 그대로다.
+  await button("카드 고치기").click();
+  const editor = page.getByRole("dialog", { name: "카드 고치기" });
+  await editor.getByLabel("뜻 (한국어)").fill("멍멍이");
+  await page.screenshot({ path: info.outputPath("edit-dialog.png") });
+  await editor.getByRole("button", { name: "저장" }).click();
+  await expect(editor).toBeHidden();
+  await expect(page.locator("del")).toHaveText("t");
+  await expect(page.locator('section[aria-label="앞면"]')).toContainText("멍멍이");
+
+  // 잘못 누른 답을 되돌리면 그 카드로 돌아온다.
+  await button(/^틀림$/).click();
+  await expect(page.getByText("2장 중 2번째")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("undo.png") });
+  await button("방금 ‘틀림’ 되돌리기").click();
+  await expect(page.getByText("2장 중 1번째")).toBeVisible();
+  await expect(page.getByText("멍멍이")).toBeVisible();
+  await button("정답 보기").click();
+  await button(/^맞음$/).click();
+
+  // 마지막 카드에 답해 첫 화면으로 와도 되돌릴 수 있다.
+  await expect(page.getByText("2장 중 2번째")).toBeVisible();
+  await button("정답 보기").click();
+  await button(/^맞음$/).click();
+  await expect(page.getByText("오늘 학습을 모두 끝냈습니다.")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("undo-end.png"), fullPage: true });
+  await button("방금 ‘맞음’ 되돌리기").click();
+  await expect(page.getByText("고양이")).toBeVisible();
+
+  // 학습 중에 카드를 빼면 다음으로 넘어간다. 마지막 카드였으므로 끝난다.
+  await button("정답 보기").click();
+  await button("카드 고치기").click();
+  await editor.getByRole("button", { name: "카드 빼기" }).click();
+  await expect(page.getByText("오늘 학습을 모두 끝냈습니다.")).toBeVisible();
+
+  const [{ id }] = await (await page.request.get(`/api/words?q=${dog}`, { headers })).json();
+  const cards = await (await page.request.get(`/api/cards?word_id=${id}`, { headers })).json();
+  expect(cards.map((c: { status: string; level: number }) => [c.status, c.level]).sort()).toEqual([
+    ["active", 2],
+    ["new", 1],
   ]);
 });

@@ -43,6 +43,15 @@ export function answered(
   };
 }
 
+/** 보던 카드를 뺀다. 그 자리에 다음 카드가 온다. */
+export const withoutCurrent = (round: Round): Round => ({
+  ...round,
+  cards: round.cards.filter((_, i) => i !== round.at),
+});
+
+/** 답을 직접 써 볼지 이 기기에 기억해 두는 이름. 켜면 "1"이다. */
+export const TYPING_KEY = "type-answer";
+
 /** 1~7칸에 들어간 카드가 다시 나올 때까지 걸리는 날. 서버의 srs.INTERVALS와 같다. */
 export const INTERVALS = [0, 2, 4, 8, 16, 32, 64];
 

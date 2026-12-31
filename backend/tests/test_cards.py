@@ -62,7 +62,7 @@ def image(db, files, user_id=USER) -> Media:
 
 
 def test_draft(client, course, monkeypatch):
-    body = {"word": "perro"}
+    body = {"word": "perro", "sentence": "El perro ladra."}
     assert client.post("/api/cards/draft", json=body).status_code == 503
 
     monkeypatch.setattr(settings, "gemini_api_key", "test")
@@ -79,10 +79,12 @@ def test_draft(client, course, monkeypatch):
             }
         ]
     )
-    monkeypatch.setattr(ai, "draft_senses", lambda word, language: draft)
+    asked = []
+    monkeypatch.setattr(ai, "draft_senses", lambda *args: asked.append(args) or draft)
     assert client.post("/api/cards/draft", json=body).json() == draft.model_dump()
+    assert asked == [("perro", "es-ES", "El perro ladra.")]
 
-    def fail(word, language):
+    def fail(*args):
         raise ai.AiError("down")
 
     monkeypatch.setattr(ai, "draft_senses", fail)

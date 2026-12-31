@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import httpx2
 import pytest
+from google.genai.errors import ServerError
 
 from app.services import ai
 
@@ -17,6 +18,7 @@ SENSE = {
     "image_query": "perro en el parque",
 }
 GOOD = json.dumps({"senses": [SENSE]})
+BUSY = ServerError(503, {"error": {"message": "high demand", "status": "UNAVAILABLE"}})
 
 
 @pytest.fixture
@@ -43,6 +45,7 @@ def gemini(monkeypatch):
             return SimpleNamespace(text=answer, usage_metadata=None)
 
     monkeypatch.setattr(ai.genai, "Client", Client)
+    monkeypatch.setattr(ai, "BUSY_WAIT_SECONDS", 0)
     return fake
 
 
@@ -54,17 +57,34 @@ def test_draft(gemini):
     assert config.response_mime_type == "application/json"
     assert config.response_json_schema == ai.CardDraft.model_json_schema()
     assert "perro" in gemini.calls[0]["contents"]
+    assert "met the word" not in gemini.calls[0]["contents"]
+
+
+def test_draft_with_the_sentence_it_came_from(gemini):
+    gemini.answers = [GOOD]
+    ai.draft_senses("banco", "es-ES", "Se sentó en un {banco} del parque.")
+    assert "Se sentó en un {banco} del parque." in gemini.calls[0]["contents"]
 
 
 @pytest.mark.parametrize(
     "bad",
-    [None, "not json", json.dumps({"senses": [SENSE | {"cloze_front": "sin hueco"}]})],
-    ids=["empty", "not-json", "no-blank"],
+    [
+        None,
+        "not json",
+        json.dumps({"senses": [SENSE | {"cloze_front": "sin hueco"}]}),
+        json.dumps({"senses": [SENSE, SENSE | {"meaning_ko": "ΔΕΒΕΙΔ"}]}),
+    ],
+    ids=["empty", "not-json", "no-blank", "not-korean"],
 )
 def test_bad_answer_is_asked_once_more(gemini, bad):
     gemini.answers = [bad, GOOD]
     assert ai.draft_senses("perro", "es-ES").senses
     assert len(gemini.calls) == 2
+
+
+def test_meaning_in_plain_latin_letters_is_accepted(gemini):
+    gemini.answers = [json.dumps({"senses": [SENSE | {"meaning_ko": "CD"}]})]
+    assert ai.draft_senses("cedé", "es-ES").senses
 
 
 def test_missing_other_blank_is_accepted(gemini):
@@ -74,6 +94,19 @@ def test_missing_other_blank_is_accepted(gemini):
 
 def test_two_bad_answers_fail(gemini):
     gemini.answers = ["{}", "{}", GOOD]
+    with pytest.raises(ai.AiError):
+        ai.draft_senses("perro", "es-ES")
+    assert len(gemini.calls) == 2
+
+
+def test_busy_gemini_is_asked_once_more(gemini):
+    gemini.answers = [BUSY, GOOD]
+    assert ai.draft_senses("perro", "es-ES").senses
+    assert len(gemini.calls) == 2
+
+
+def test_busy_twice_fails(gemini):
+    gemini.answers = [BUSY, BUSY, GOOD]
     with pytest.raises(ai.AiError):
         ai.draft_senses("perro", "es-ES")
     assert len(gemini.calls) == 2

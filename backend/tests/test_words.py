@@ -233,3 +233,92 @@ def test_card_info(client, db, course, make_card, monkeypatch):
     signed.clear()
     assert lemmas(client, q="gat") == ["gato"]
     assert signed == [{"img/gato.png"}]
+
+
+def sentences(client):
+    found = client.get("/api/words", params={"limit": 200}).json()
+    return {w["lemma"]: w["sentence"] for w in found}
+
+
+def test_sentences_from_text():
+    text = 'El gato duerme. "¿Dónde está?" El perro corre\nLa luna brilla… (El sol sale.) Fin ya'
+    found = words.lemmas_from_text(text, "es-ES")
+
+    assert found["gato"] == "El gato duerme."
+    assert found["dónde"] == '"¿Dónde está?"'
+    assert found["perro"] == "El perro corre"
+    assert found["luna"] == "La luna brilla…"
+    assert found["sol"] == "(El sol sale.)"
+    french = words.lemmas_from_text("« Tu viens ? » Il dort.", "fr-FR")
+    assert french["venir"] == "« Tu viens ? »"
+    japanese = words.lemmas_from_text("猫 が いる。犬 も いる。", "ja-JP")
+    # 。 바로 뒤에서 자른다. 뽑히는 단어는 전처럼 띄어쓰기로만 나눈다.
+    assert (japanese["猫"], japanese["も"]) == ("猫 が いる。", "犬 も いる。")
+    assert list(japanese) == ["猫", "が", "いる。犬", "も", "いる。"]
+
+
+def test_no_sentence_for_word_list_or_long_text():
+    assert set(words.lemmas_from_text("gato\nperro,\nluna.", "es-ES").values()) == {""}
+    # 제목처럼 혼자 나온 뒤 문장에 나오면 그 문장을 쓴다.
+    assert words.lemmas_from_text("Gato\nEl gato duerme.", "es-ES")["gato"] == "El gato duerme."
+    long = "casa " * words.MAX_SENTENCE
+    assert words.lemmas_from_text(long, "es-ES") == {"casa": ""}
+
+
+def test_import_fills_empty_sentence(client, db, course):
+    add(db, course, "casa", status="learning")
+    add(db, course, "sol", status="removed")
+    first = client.post("/api/words/import", json={"text": "La casa y el gato."}).json()
+    again = client.post("/api/words/import", json={"text": "Mi gato y mi perro. El sol."}).json()
+
+    found = sentences(client)
+    assert first == {"added": len(found) - 3}  # casa는 있던 단어, mi·perro는 두 번째에 들어왔다.
+    assert again == {"added": 2}
+    assert found["casa"] == found["gato"] == "La casa y el gato."
+    assert found["perro"] == "Mi gato y mi perro."
+    casa = db.query(Word).filter_by(lemma="casa").one()
+    assert (casa.status, casa.source) == ("learning", "manual")
+    sol = db.query(Word).filter_by(lemma="sol").one()
+    assert (sol.status, sol.sentence) == ("removed", "El sol.")
+
+
+def test_frequency_import_keeps_sentences(client, db, course):
+    client.post("/api/words/import", json={"text": "La casa es grande."})
+    before = sentences(client)
+    client.post("/api/words/import", json={"top_n": 2000})
+
+    db_sentences = {w.lemma: w.sentence for w in db.query(Word)}
+    assert {w: db_sentences[w] for w in before} == before
+    assert {s for w, s in db_sentences.items() if w not in before} == {""}
+
+
+def test_known_words(client, db, course):
+    add(db, course, "casa")
+    add(db, course, "gato", status="learning")
+    other = uuid4()
+    add(db, Course(user_id=other, language_code="es-ES"), "ajeno", user_id=other)
+    ids = {w.lemma: str(w.id) for w in db.query(Word)}
+    every = [*ids.values(), str(uuid4())]
+
+    def statuses():
+        db.expire_all()
+        return {w.lemma: w.status for w in db.query(Word)}
+
+    res = client.patch("/api/words", json={"known": every})
+    assert (res.status_code, res.json()) == (200, None)
+    assert statuses() == {"casa": "known", "gato": "learning", "ajeno": "candidate"}
+    assert sets(client)[0]["statuses"] == ["known", "learning"]
+
+    # 글을 넣어도 후보로 돌아오지 않는다.
+    assert client.post("/api/words/import", json={"text": "casa"}).json() == {"added": 0}
+    assert statuses()["casa"] == "known"
+
+    client.patch("/api/words", json={"candidate": every})
+    assert statuses() == {"casa": "candidate", "gato": "learning", "ajeno": "candidate"}
+
+    # 손으로 다시 넣으면 후보가 되고, 아는 단어는 뺄 수도 있다.
+    client.patch("/api/words", json={"known": [ids["casa"]]})
+    assert client.post("/api/words", json={"lemma": "casa"}).json()["status"] == "candidate"
+    client.patch("/api/words", json={"known": [ids["casa"]]})
+    assert client.delete(f"/api/words/{ids['casa']}").status_code == 200
+    assert statuses()["casa"] == "removed"

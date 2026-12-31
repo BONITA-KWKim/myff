@@ -1,13 +1,14 @@
+import type { ReactNode } from "react";
 import { sidesName } from "../sides";
 import type { Round } from "../study";
 
 /** 새로 나타난 내용을 화면 낭독기가 읽도록 초점을 옮긴다. */
 const focus = (element: HTMLElement | null) => element?.focus();
 
-type Props = { round: Round; onRepeat: () => void; onStop: () => void };
+type Props = { round: Round; undo: ReactNode; onRepeat: () => void; onStop: () => void };
 
 /** 한 바퀴를 마친 뒤 남은 카드를 보여 주고, 오늘 더 볼지 고르게 한다. */
-export default function RoundEnd({ round: { cards, again }, onRepeat, onStop }: Props) {
+export default function RoundEnd({ round: { cards, again }, undo, onRepeat, onStop }: Props) {
   const done = cards.length - again.length;
   return (
     <div className="mx-auto flex max-w-[560px] flex-col gap-5">
@@ -40,6 +41,7 @@ export default function RoundEnd({ round: { cards, again }, onRepeat, onStop }: 
       <p className="text-sm text-muted">
         오늘은 그만해도 사라지지 않아요. 다음에 학습할 때 다시 나와요.
       </p>
+      {undo}
       {/* 남은 카드가 많아도 버튼이 보이게 화면 아래에 붙여 둔다. */}
       <div className="sticky bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] grid gap-3 bg-paper py-3 sm:bottom-0">
         <button type="button" className="btn btn-primary h-14 text-lg" onClick={onRepeat}>

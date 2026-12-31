@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from app.services.srs import INTERVALS, answer, day_start, pick_reviews, study_date
+from app.services.srs import INTERVALS, answer, day_start, pick_reviews, spread, study_date
 
 TODAY = date(2026, 12, 24)
 
@@ -72,3 +72,8 @@ def test_pick_prefers_urgent_cards_and_shows_high_levels_first():
     assert pick_reviews([first, slow, fast], TODAY, 2) == [slow, fast]
     assert pick_reviews([first, slow, fast], TODAY, 100) == [slow, fast, first]
     assert pick_reviews([slow], TODAY, -1) == []
+
+
+def test_spread_moves_repeated_words_back():
+    cards = ["a1", "a2", "b1", "a3", "c1", "b2"]
+    assert spread(cards, lambda c: c[0]) == ["a1", "b1", "c1", "a2", "b2", "a3"]

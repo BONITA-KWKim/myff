@@ -10,6 +10,27 @@ import { SENTENCE_PARTS, sidesKey } from "../sides";
 
 export default function CardEdit() {
   const { id } = useParams();
+  const navigate = useNavigate();
+  const { key } = useLocation();
+
+  function leave() {
+    // 주소로 바로 들어온 경우에는 돌아갈 화면이 없다.
+    if (key === "default") navigate("/words");
+    else navigate(-1);
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <h1 className="text-2xl font-bold">카드 고치기</h1>
+      <CardEditor id={id!} onSaved={leave} onRemoved={leave} />
+    </div>
+  );
+}
+
+type Done = { onSaved: () => void; onRemoved: () => void };
+
+/** 카드 한 장을 고치는 칸. 학습 화면에서는 창 안에 연다. */
+export function CardEditor({ id, ...done }: { id: string } & Done) {
   const card = useQuery({
     queryKey: ["cards", id],
     queryFn: () => api<Schemas["CardOut"]>(`/cards/${id}`),
@@ -18,23 +39,20 @@ export default function CardEdit() {
   });
 
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-bold">카드 고치기</h1>
+    <>
       {card.isPending && <p role="status">불러오는 중…</p>}
       {card.isError && (
         <p role="alert" className="text-wrong">
           {card.error.message}
         </p>
       )}
-      {card.data && <EditForm key={card.data.id} card={card.data} />}
-    </div>
+      {card.data && <EditForm key={card.data.id} card={card.data} {...done} />}
+    </>
   );
 }
 
-function EditForm({ card }: { card: Schemas["CardOut"] }) {
+function EditForm({ card, onSaved, onRemoved }: { card: Schemas["CardOut"] } & Done) {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const { key } = useLocation();
   const savingImage = useIsMutating({ mutationKey: IMAGE_SAVE_KEY }) > 0;
   const [fields, setFields] = useState({
     shown_word: card.shown_word,
@@ -77,7 +95,7 @@ function EditForm({ card }: { card: Schemas["CardOut"] }) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["today"] });
       queryClient.invalidateQueries({ queryKey: ["cards"] });
-      leave();
+      onSaved();
     },
   });
 
@@ -86,15 +104,9 @@ function EditForm({ card }: { card: Schemas["CardOut"] }) {
     onSuccess: () => {
       // 뺀 카드가 목록에 잠깐이라도 다시 보이지 않게 비운다.
       queryClient.removeQueries({ queryKey: ["cards"] });
-      leave();
+      onRemoved();
     },
   });
-
-  function leave() {
-    // 주소로 바로 들어온 경우에는 돌아갈 화면이 없다.
-    if (key === "default") navigate("/words");
-    else navigate(-1);
-  }
 
   function submit(e: FormEvent) {
     e.preventDefault();

@@ -105,7 +105,8 @@ function LanguageSwitch({ current }: { current: Schemas["SettingsOut"]["language
       )}
       <select
         aria-label="단어장 전환"
-        className="min-h-11 w-full min-w-0 cursor-pointer rounded-lg border border-jade bg-accent px-2 text-[15px] text-on-accent sm:w-auto"
+        // Safari는 select의 min-height를 무시해서 높이를 정해 준다.
+        className="h-11 w-full min-w-0 cursor-pointer rounded-lg border border-jade bg-accent px-2 text-[15px] text-on-accent sm:w-auto"
         value={current ?? ""}
         disabled={save.isPending}
         onChange={(e) => save.mutate({ language_code: e.target.value })}

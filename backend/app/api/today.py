@@ -2,7 +2,8 @@ from datetime import date
 
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy.orm import Session, aliased
 
 from app.core.db import Db
 from app.core.profile import CurrentCourse, CurrentProfile, today_for
@@ -31,7 +32,7 @@ def _pick(db: Session, profile: Profile, course: Course, today: date):
     # 카드별 첫 기록이 오늘이면 오늘 처음 연 새 카드다.
     logs = db.execute(
         select(ReviewLog.card_id, func.min(ReviewLog.answered_at))
-        .where(ReviewLog.card_id.in_(mine.with_only_columns(Card.id)))
+        .where(ReviewLog.card_id.in_(mine.with_only_columns(Card.id)), ~ReviewLog.undone)
         .group_by(ReviewLog.card_id)
         .having(func.max(ReviewLog.answered_at) >= start)
     ).all()
@@ -46,12 +47,29 @@ def _pick(db: Session, profile: Profile, course: Course, today: date):
     reviews = sorted(
         again + srs.pick_reviews(rest, today, limit), key=lambda c: c.level, reverse=True
     )
+    reviews = srs.spread(reviews, lambda c: c.sense.word_id)
 
     overdue = sum(c.due_on < today for c in due)
     new = []
     if not overdue:
+        # 같은 단어의 카드가 이어지지 않게, 오늘 답했거나 복습할 단어의 새 카드는 미룬다.
+        card, sense = aliased(Card), aliased(Sense)
+        busy = (
+            select(sense.word_id)
+            .join(card, card.sense_id == sense.id)
+            .where(card.id.in_(answered | {c.id for c in due}))
+        )
+        # 남은 단어마다 먼저 만든 카드 한 장
+        firsts = (
+            mine.where(Card.status == "new", Sense.word_id.not_in(busy))
+            .with_only_columns(Card.id)
+            .ext(distinct_on(Sense.word_id))
+            .order_by(Sense.word_id, Card.created_at, Card.id)
+            .correlate(None)
+        )
         new = db.scalars(
-            mine.where(Card.status == "new")
+            select(Card)
+            .where(Card.id.in_(firsts))
             .order_by(Card.created_at, Card.id)
             .limit(max(profile.daily_new_limit - len(started), 0))
         ).all()

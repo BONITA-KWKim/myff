@@ -22,7 +22,7 @@ def fixed_today(monkeypatch):
         monkeypatch.setattr(module, "today_for", lambda profile: TODAY)
 
 
-def log(db, card, hours: int):
+def log(db, card, hours: int, undone: bool = False):
     """하루 시작 시각에서 hours시간 떨어진 기록."""
     db.add(
         ReviewLog(
@@ -34,6 +34,7 @@ def log(db, card, hours: int):
             used_korean=False,
             level_before=1,
             level_after=2,
+            undone=undone,
         )
     )
     db.commit()
@@ -106,6 +107,38 @@ def test_yesterdays_first_answer_is_not_started_today(client, db, course, make_c
     log(db, old, -1)
     make_card("nuevo")
     assert words(get(client)["new_cards"]) == ["nuevo"]
+
+
+def test_one_new_card_per_word(client, make_card):
+    first = make_card("uno")
+    make_card("uno 2", sense=first.sense)
+    make_card("otro")
+    assert words(get(client)["new_cards"]) == ["uno", "otro"]
+
+    answer = {"id": str(uuid4()), "card_id": str(first.id), "correct": True, "used_korean": False}
+    assert client.post("/api/reviews", json=answer).status_code == 200
+    assert words(get(client)["new_cards"]) == ["otro"]
+
+
+def test_new_sibling_of_a_due_card_waits(client, make_card):
+    due = make_card("viejo", status="active", level=2, due_on=TODAY)
+    make_card("hermano", sense=due.sense)
+    make_card("nuevo")
+    assert words(get(client)["new_cards"]) == ["nuevo"]
+
+
+def test_due_cards_of_one_word_are_separated(client, make_card):
+    high = make_card("alto", status="active", level=5, due_on=TODAY)
+    make_card("medio", sense=high.sense, status="active", level=4, due_on=TODAY)
+    make_card("bajo", status="active", level=2, due_on=TODAY)
+    assert words(get(client)["reviews"]) == ["alto", "bajo", "alto"]
+
+
+def test_undone_answer_does_not_count(client, db, course, make_card):
+    limits(db, course, daily_new_limit=1)
+    card = make_card("deshecho")
+    log(db, card, 1, undone=True)
+    assert words(get(client)["new_cards"]) == ["deshecho"]
 
 
 def test_wrong_card_comes_back_over_the_limit(client, db, course, make_card):

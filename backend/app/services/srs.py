@@ -1,6 +1,7 @@
 """복습 규칙. DB나 외부 서비스에 의존하지 않는 순수 함수만 둔다."""
 
-from collections.abc import Sequence
+from collections import Counter
+from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import Protocol
@@ -55,3 +56,14 @@ def pick_reviews[T: Reviewable](cards: Sequence[T], today: date, limit: int) -> 
 
     chosen = sorted(cards, key=urgency, reverse=True)[: max(limit, 0)]
     return sorted(chosen, key=lambda c: c.level, reverse=True)
+
+
+def spread[T](cards: Sequence[T], word: Callable[[T], Hashable]) -> list[T]:
+    """같은 단어의 두 번째 카드부터 뒤로 보낸다. 그 밖의 순서는 그대로다."""
+    seen: Counter[Hashable] = Counter()
+
+    def turn(card: T) -> int:
+        seen[word(card)] += 1
+        return seen[word(card)]
+
+    return sorted(cards, key=turn)

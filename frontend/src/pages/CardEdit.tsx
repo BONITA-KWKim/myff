@@ -3,8 +3,8 @@ import { type FormEvent, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { api, type Schemas } from "../api/client";
 import AudioButton from "../components/AudioButton";
-import ImagePicker, { IMAGE_SAVE_KEY } from "../components/ImagePicker";
-import SentenceField from "../components/SentenceField";
+import { HiddenFields } from "../components/FaceEditor";
+import { IMAGE_SAVE_KEY } from "../components/ImagePicker";
 import SidesEditor from "../components/SidesEditor";
 import { SENTENCE_PARTS, sidesKey } from "../sides";
 
@@ -113,13 +113,7 @@ function EditForm({ card, onSaved, onRemoved }: { card: Schemas["CardOut"] } & D
     save.mutate();
   }
 
-  const input = (name: keyof typeof fields) => ({
-    className: "field",
-    value: fields[name],
-    maxLength: 1000,
-    onChange: (e: { target: { value: string } }) =>
-      setFields({ ...fields, [name]: e.target.value }),
-  });
+  const edit = (next: Partial<typeof fields>) => setFields({ ...fields, ...next });
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
@@ -153,41 +147,28 @@ function EditForm({ card, onSaved, onRemoved }: { card: Schemas["CardOut"] } & D
         </p>
       )}
 
-      <SidesEditor
-        sides={sides}
-        card={{
-          ...fields,
-          image_url: image?.url ?? null,
-          image_attribution: null,
-          word_audio_url: card.word_audio_url,
-        }}
-        onChange={setSides}
-      />
       <label className="flex flex-col gap-1.5">
         단어 표기
-        <input {...input("shown_word")} required />
-      </label>
-      {usesSentence(sides) && (
-        <SentenceField
-          value={fields}
-          word={card.word}
-          onChange={(value) => setFields({ ...fields, ...value })}
+        <input
+          className="field"
+          required
+          maxLength={1000}
+          value={fields.shown_word}
+          onChange={(e) => edit({ shown_word: e.target.value })}
         />
-      )}
+      </label>
+      <SidesEditor
+        sides={sides}
+        card={fields}
+        word={card.word}
+        image={image}
+        imageQuery={card.word}
+        onChange={setSides}
+        onEdit={edit}
+        onImage={setImage}
+      />
+      <HiddenFields cards={[sides]} card={fields} onEdit={edit} />
       <p className="text-sm text-muted">뜻은 이 단어의 같은 뜻으로 만든 다른 카드에도 적용됩니다.</p>
-      <label className="flex flex-col gap-1.5">
-        뜻 (원문)
-        <textarea {...input("definition_target")} rows={2} />
-      </label>
-      <label className="flex flex-col gap-1.5">
-        뜻 (한국어)
-        <input {...input("meaning_ko")} />
-      </label>
-      <ImagePicker value={image} onChange={setImage} query={card.word} />
-      <label className="flex flex-col gap-1.5">
-        내 기억 한 줄
-        <input {...input("personal_note")} />
-      </label>
 
       {(save.isError || remove.isError) && (
         <p role="alert" className="text-sm text-wrong">

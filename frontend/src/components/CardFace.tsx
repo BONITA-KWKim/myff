@@ -1,16 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { Schemas } from "../api/client";
-import {
-  type Content,
-  has,
-  hiddenWords,
-  type Part,
-  PART_NAMES,
-  PARTS,
-  segments,
-  withoutBlank,
-} from "../sides";
+import { type Content, hiddenWords, type Part, PARTS, segments, withoutBlank } from "../sides";
 import AudioButton from "./AudioButton";
 
 /** 지금 배우는 언어. 하이픈으로 나누거나 낱말을 가를 때 쓴다. */
@@ -53,39 +44,20 @@ type Props = {
   parts: Part[];
   card: Content;
   marked?: string; // 이 빈칸 문장에서 가렸던 낱말을 도드라지게 한다.
-  draft?: boolean; // 만들고 있는 카드. 작게 그리고, 비어 있는 조각의 자리를 보여 준다.
 };
 
 /** 카드 한 면의 내용 */
-export default function CardFace({ parts, card, marked, draft = false }: Props) {
+export default function CardFace({ parts, card, marked }: Props) {
   const lang = useLanguage();
-  const sentence = `font-word font-bold ${draft ? "text-base" : "text-2xl"}`;
+  const sentence = "font-word font-bold text-2xl";
 
   const piece = (part: Part): ReactNode => {
-    if (draft && part === "audio") {
-      return (
-        <span className="rounded-full bg-soft px-3 py-1 text-[13px] text-muted">소리 듣기</span>
-      );
-    }
-    if (draft && !has(part, card)) {
-      return (
-        <span
-          className={`grid w-full place-items-center rounded-md border border-dashed border-sage px-2 text-[13px] text-muted ${part === "image" ? "h-20" : "min-h-9"}`}
-        >
-          {PART_NAMES[part]}
-        </span>
-      );
-    }
     switch (part) {
       case "image":
         return (
           <figure>
-            <img
-              src={card.image_url!}
-              alt="카드 그림"
-              className={`rounded-md ${draft ? "max-h-28" : "max-h-56"}`}
-            />
-            {!draft && card.image_attribution && (
+            <img src={card.image_url!} alt="카드 그림" className="max-h-56 rounded-md" />
+            {card.image_attribution && (
               <figcaption className="text-xs text-muted">{card.image_attribution}</figcaption>
             )}
           </figure>
@@ -118,7 +90,7 @@ export default function CardFace({ parts, card, marked, draft = false }: Props) 
         return (
           <p
             lang={lang}
-            className={`font-word leading-tight font-bold hyphens-auto ${draft ? "text-2xl" : "text-[46px]"}`}
+            className="font-word text-[46px] leading-tight font-bold hyphens-auto"
           >
             {card.shown_word}
           </p>
@@ -127,25 +99,25 @@ export default function CardFace({ parts, card, marked, draft = false }: Props) 
         return <AudioButton url={card.word_audio_url} label="단어" />;
       case "definition":
         return (
-          <p lang={lang} className={`font-word ${draft ? "text-sm" : "text-xl"}`}>
+          <p lang={lang} className="font-word text-xl">
             {card.definition_target}
           </p>
         );
       case "meaning":
         return (
-          <p lang="ko" className={draft ? "text-sm" : "text-lg"}>
+          <p lang="ko" className="text-lg">
             {card.meaning_ko}
           </p>
         );
       case "note":
         return (
-          <p className={`text-muted ${draft ? "text-[13px]" : ""}`}>내 기억: {card.personal_note}</p>
+          <p className="text-muted">내 기억: {card.personal_note}</p>
         );
     }
   };
 
   return PARTS.filter((part) => parts.includes(part)).map((part) => (
-    <div key={part} className="flex max-w-full min-w-0 flex-col items-center has-[>span.grid]:w-full">
+    <div key={part} className="flex max-w-full min-w-0 flex-col items-center">
       {piece(part)}
     </div>
   ));

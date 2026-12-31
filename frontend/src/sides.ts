@@ -183,7 +183,10 @@ export function question({ front, back }: Sides): string {
 }
 
 /** 뒷면에서 도드라지게 할 답. 앞면에서 가렸던 낱말이다. */
-export const answerOf = ({ front }: Sides, card: Content) =>
+export const answerOf = (
+  { front }: Sides,
+  card: Pick<Content, "cloze_front" | "cloze_other">,
+) =>
   front.includes("cloze_other") ? card.cloze_other : card.cloze_front;
 
 /* ---- 빈칸 문장 ---- */

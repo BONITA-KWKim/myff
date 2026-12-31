@@ -3,13 +3,12 @@ import { type FormEvent, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { api, type Schemas } from "../api/client";
 import { useLanguage } from "../components/CardFace";
-import ImagePicker, { IMAGE_SAVE_KEY } from "../components/ImagePicker";
+import { HiddenFields } from "../components/FaceEditor";
+import { IMAGE_SAVE_KEY } from "../components/ImagePicker";
 import PresetPicker from "../components/PresetPicker";
-import SentenceField from "../components/SentenceField";
 import SidesEditor from "../components/SidesEditor";
 import {
   BASIC_PRESETS,
-  type Content,
   flip,
   hideWords,
   PARTS,
@@ -154,21 +153,9 @@ function CardForm({
     save.mutate();
   }
 
-  const input = (name: keyof typeof fields) => ({
-    className: "field",
-    value: fields[name],
-    maxLength: 1000,
-    onChange: (e: { target: { value: string } }) =>
-      setFields({ ...fields, [name]: e.target.value }),
-  });
+  const edit = (next: Partial<typeof fields>) => setFields({ ...fields, ...next });
+  const written = { ...fields, shown_word: word };
   const senses = draft.data?.senses ?? [];
-  const content: Content = {
-    ...fields,
-    shown_word: word,
-    image_url: image?.url ?? null,
-    image_attribution: null,
-    word_audio_url: null,
-  };
   const needsSentence = chosen.some(({ front, back }) =>
     [...front, ...back].some((part) => SENTENCE_PARTS.includes(part)),
   );
@@ -192,8 +179,8 @@ function CardForm({
         />
       </section>
 
-      <div className="grid gap-x-8 gap-y-6 pt-6 sm:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-4">
+      <div className="grid gap-x-8 gap-y-6 pt-6 sm:grid-cols-[2fr_3fr]">
+        <div className="flex min-w-0 flex-col gap-4 sm:sticky sm:top-4 sm:self-start">
           <label className="flex flex-col gap-1.5">
             단어
             <input
@@ -266,11 +253,11 @@ function CardForm({
           )}
           <p role="status" className="text-sm text-muted">
             {draft.isPending && "초안을 만드는 중…"}
-            {senses.length > 1 && "뜻을 고르면 아래 칸이 채워집니다."}
+            {senses.length > 1 && "뜻을 고르면 카드가 채워집니다."}
           </p>
           {draft.isError && (
             <p role="alert" className="text-sm text-wrong">
-              {draft.error.message} 아래 칸에 직접 쓸 수 있습니다.
+              {draft.error.message} 카드에 직접 쓸 수 있습니다.
             </p>
           )}
           {senses.length > 1 && (
@@ -289,41 +276,26 @@ function CardForm({
               ))}
             </ul>
           )}
-
-          <label className="flex flex-col gap-1.5">
-            품사
-            <input {...input("part_of_speech")} />
-          </label>
-          <label className="flex flex-col gap-1.5">
-            뜻 (원문)
-            <textarea {...input("definition_target")} rows={2} />
-          </label>
-          <label className="flex flex-col gap-1.5">
-            뜻 (한국어)
-            <input {...input("meaning_ko")} />
-          </label>
-          {needsSentence && (
-            <SentenceField
-              value={fields}
-              word={word}
-              onChange={(value) => setFields({ ...fields, ...value })}
-            />
-          )}
-          <ImagePicker value={image} onChange={setImage} query={imageQuery || word} />
-          <label className="flex flex-col gap-1.5">
-            내 기억 한 줄
-            <input {...input("personal_note")} />
-          </label>
         </div>
 
-        <div className="flex min-w-0 flex-col gap-5 sm:sticky sm:top-4 sm:max-h-[calc(100dvh-2rem)] sm:self-start">
-          <h2 className="text-xl font-bold">만들어질 카드 {chosen.length}장</h2>
-          <div className="flex min-h-0 flex-col gap-5 sm:-mr-3 sm:overflow-y-auto sm:pr-3">
+        <div className="flex min-w-0 flex-col gap-5">
+          <div>
+            <h2 className="text-xl font-bold">만들어질 카드 {chosen.length}장</h2>
+            <p className="text-sm text-muted">
+              카드의 칸을 눌러 바로 쓰세요. 같은 내용은 한 번만 쓰면 됩니다.
+            </p>
+          </div>
+          <div className="flex flex-col gap-6">
             {cards.map(({ id, sides }) => (
               <SidesEditor
                 key={id}
                 sides={sides}
-                card={content}
+                card={written}
+                word={word}
+                image={image}
+                imageQuery={imageQuery || word}
+                onEdit={edit}
+                onImage={setImage}
                 onChange={(next) =>
                   change(cards.map((card) => (card.id === id ? { id, sides: next } : card)))
                 }
@@ -345,6 +317,17 @@ function CardForm({
               </SidesEditor>
             ))}
           </div>
+          <HiddenFields cards={chosen} card={written} onEdit={edit}>
+            <label className="flex flex-col gap-1.5">
+              품사
+              <input
+                className="field"
+                maxLength={1000}
+                value={fields.part_of_speech}
+                onChange={(e) => edit({ part_of_speech: e.target.value })}
+              />
+            </label>
+          </HiddenFields>
           {save.isError && (
             <p role="alert" className="text-sm text-wrong">
               {save.error.message}

@@ -22,7 +22,7 @@ CardPart = Literal[
     "sentence", "note",
 ]  # fmt: skip
 CardStatus = Literal["new", "active", "graduated", "rework", "removed"]
-WordStatus = Literal["candidate", "learning", "graduated"]
+WordStatus = Literal["candidate", "known", "learning", "graduated"]
 WordSource = Literal["frequency", "text", "manual"]
 
 # 단어 처리(wordfreq·simplemma)와 음성(Chirp 3 HD)이 모두 되는 언어만 고를 수 있다.
@@ -78,11 +78,21 @@ class CourseUpdate(BaseModel):
     hidden: bool
 
 
+class LevelAccuracy(BaseModel):
+    """한 칸의 간격만큼 쉰 카드에 답한 수. 되돌린 답은 세지 않는다."""
+
+    level: int
+    correct: int
+    korean: int  # 한국어를 먼저 보고 맞힌 답. 맞음과 틀림 어느 쪽도 아니다.
+    wrong: int
+
+
 class StatsOut(BaseModel):
     levels: list[int]  # 1~7칸의 카드 수. 아직 안 본 새 카드는 1칸에 넣는다.
     upcoming: list[int]  # 내일부터 13일 동안 날마다 복습할 카드 수
     history: list[int]  # 오늘까지 84일 동안 날마다 답한 수. 모든 언어를 합친다.
     graduated_words: int
+    accuracy: list[LevelAccuracy]  # 2~7칸의 최근 30일. 1칸은 기억을 재는 답이 아니라서 뺀다.
 
 
 class ReviewIn(BaseModel):
@@ -101,6 +111,7 @@ class ReviewOut(BaseModel):
 
 class DraftIn(BaseModel):
     word: Term
+    sentence: Text = ""  # 단어를 만난 문장. 있으면 그 문장의 뜻을 먼저 받는다.
 
 
 def _has_blank(text: str) -> str:
@@ -189,10 +200,18 @@ class WordOut(BaseModel):
     status: WordStatus
     source: WordSource
     freq_rank: int | None
+    sentence: str
     # 카드가 있는 단어만 채운다.
     level: int | None = None  # 가장 낮은 카드의 레벨
     meaning_ko: str = ""
     image_url: str | None = None
+
+
+class KnownIn(BaseModel):
+    """이미 아는 단어로 표시하거나(known) 다시 후보로 돌릴(candidate) 단어."""
+
+    known: list[UUID] = Field(default=[], max_length=2000)
+    candidate: list[UUID] = Field(default=[], max_length=2000)
 
 
 class WordSet(BaseModel):

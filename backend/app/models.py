@@ -53,9 +53,11 @@ class Word(Base):
 
     course_id: Mapped[UUID] = mapped_column(ForeignKey(Course.id))
     lemma: Mapped[str]
-    status: Mapped[str] = mapped_column(default="candidate")  # candidate·learning·graduated·removed
+    # candidate·known(이미 아는 단어)·learning·graduated·removed
+    status: Mapped[str] = mapped_column(default="candidate")
     source: Mapped[str]  # manual·text·frequency
     freq_rank: Mapped[int | None]
+    sentence: Mapped[str] = mapped_column(default="")  # 넣은 글에서 이 단어가 처음 나온 문장
 
     course: Mapped[Course] = relationship()
     senses: Mapped[list[Sense]] = relationship(back_populates="word")
@@ -116,7 +118,7 @@ class Card(Base):
 
 
 class ReviewLog(Base):
-    """수정하지 않는 기록. id는 브라우저가 만들어 보내 중복 기록을 막는다."""
+    """답은 고치지 않고 되돌렸는지만 표시한다. id는 브라우저가 만들어 보내 중복 기록을 막는다."""
 
     __tablename__ = "review_logs"
 
@@ -126,3 +128,4 @@ class ReviewLog(Base):
     used_korean: Mapped[bool]
     level_before: Mapped[int]
     level_after: Mapped[int]
+    undone: Mapped[bool] = mapped_column(default=False)  # 되돌린 답은 세지 않는다.

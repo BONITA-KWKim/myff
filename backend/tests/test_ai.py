@@ -65,13 +65,23 @@ def test_draft_with_the_sentence_it_came_from(gemini):
 
 @pytest.mark.parametrize(
     "bad",
-    [None, "not json", json.dumps({"senses": [SENSE | {"cloze_front": "sin hueco"}]})],
-    ids=["empty", "not-json", "no-blank"],
+    [
+        None,
+        "not json",
+        json.dumps({"senses": [SENSE | {"cloze_front": "sin hueco"}]}),
+        json.dumps({"senses": [SENSE, SENSE | {"meaning_ko": "ΔΕΒΕΙΔ"}]}),
+    ],
+    ids=["empty", "not-json", "no-blank", "not-korean"],
 )
 def test_bad_answer_is_asked_once_more(gemini, bad):
     gemini.answers = [bad, GOOD]
     assert ai.draft_senses("perro", "es-ES").senses
     assert len(gemini.calls) == 2
+
+
+def test_meaning_in_plain_latin_letters_is_accepted(gemini):
+    gemini.answers = [json.dumps({"senses": [SENSE | {"meaning_ko": "CD"}]})]
+    assert ai.draft_senses("cedé", "es-ES").senses
 
 
 def test_missing_other_blank_is_accepted(gemini):

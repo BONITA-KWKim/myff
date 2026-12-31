@@ -16,7 +16,8 @@ Word: {word}
 Give at most 3 senses of the word, most common first. For each sense:
 - part_of_speech: the part of speech
 - definition_target: a simple explanation in {language}, without using the word itself
-- meaning_ko: a short meaning in Korean
+- meaning_ko: the short Korean dictionary translation of this sense,
+  in correct Hangul words (한국어)
 - sentence: an everyday example sentence in {language} using the word
 - cloze_front: the same sentence with the word replaced by ____
 - cloze_other: the same sentence with one other important word, not the word itself,

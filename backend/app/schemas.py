@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
@@ -120,10 +121,17 @@ def _has_blank(text: str) -> str:
     return text
 
 
+def _is_korean(text: str) -> str:
+    # AI가 가끔 그리스 문자나 한자로 답한다. "CD"처럼 영문 그대로인 뜻은 받는다.
+    if not re.search("[가-힣]", text) and not text.isascii():
+        raise ValueError("한국어 뜻을 한글로 써 주세요.")
+    return text
+
+
 class DraftSense(BaseModel):
     part_of_speech: str
     definition_target: str
-    meaning_ko: str
+    meaning_ko: Annotated[str, AfterValidator(_is_korean)]
     sentence: str
     cloze_front: Annotated[str, AfterValidator(_has_blank)]
     cloze_other: str  # 빈칸이 빠졌으면 화면에서 직접 고른다.

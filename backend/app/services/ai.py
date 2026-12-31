@@ -1,6 +1,7 @@
 """Gemini를 부르는 코드는 이 파일에만 둔다."""
 
 import logging
+import time
 
 from google import genai
 from google.genai import types
@@ -10,6 +11,7 @@ from app.core.config import settings
 from app.schemas import CardDraft
 
 TIMEOUT_MS = 30_000
+BUSY_WAIT_SECONDS = 1
 PROMPT = """You write flashcard drafts for a learner of the language "{language}".
 Word: {word}
 
@@ -49,8 +51,9 @@ def draft_senses(word: str, language_code: str, sentence: str = "") -> CardDraft
     with genai.Client(
         api_key=settings.gemini_api_key, http_options=types.HttpOptions(timeout=TIMEOUT_MS)
     ) as client:
-        # 형식이 틀린 답은 한 번만 다시 요청한다.
-        for _ in range(2):
+        # 형식이 틀리거나 Gemini가 붐비면(503) 한 번만 다시 요청한다.
+        # SDK의 재시도 기능은 시간 초과까지 다시 시도해 1분을 기다리게 하므로 쓰지 않는다.
+        for last in (False, True):
             try:
                 response = client.models.generate_content(
                     model=settings.gemini_model,
@@ -60,6 +63,9 @@ def draft_senses(word: str, language_code: str, sentence: str = "") -> CardDraft
             # SDK가 httpx2·httpx 예외를 감싸지 않고 그대로 던져서 넓게 잡는다.
             except Exception as e:
                 log.warning("Gemini 호출 실패: %r", e)
+                if not last and getattr(e, "code", None) == 503:
+                    time.sleep(BUSY_WAIT_SECONDS)
+                    continue
                 raise AiError("Gemini 호출에 실패했습니다.") from e
             usage = response.usage_metadata
             if usage:

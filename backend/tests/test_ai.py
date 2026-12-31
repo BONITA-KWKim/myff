@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import httpx2
 import pytest
+from google.genai.errors import ServerError
 
 from app.services import ai
 
@@ -17,6 +18,7 @@ SENSE = {
     "image_query": "perro en el parque",
 }
 GOOD = json.dumps({"senses": [SENSE]})
+BUSY = ServerError(503, {"error": {"message": "high demand", "status": "UNAVAILABLE"}})
 
 
 @pytest.fixture
@@ -43,6 +45,7 @@ def gemini(monkeypatch):
             return SimpleNamespace(text=answer, usage_metadata=None)
 
     monkeypatch.setattr(ai.genai, "Client", Client)
+    monkeypatch.setattr(ai, "BUSY_WAIT_SECONDS", 0)
     return fake
 
 
@@ -91,6 +94,19 @@ def test_missing_other_blank_is_accepted(gemini):
 
 def test_two_bad_answers_fail(gemini):
     gemini.answers = ["{}", "{}", GOOD]
+    with pytest.raises(ai.AiError):
+        ai.draft_senses("perro", "es-ES")
+    assert len(gemini.calls) == 2
+
+
+def test_busy_gemini_is_asked_once_more(gemini):
+    gemini.answers = [BUSY, GOOD]
+    assert ai.draft_senses("perro", "es-ES").senses
+    assert len(gemini.calls) == 2
+
+
+def test_busy_twice_fails(gemini):
+    gemini.answers = [BUSY, BUSY, GOOD]
     with pytest.raises(ai.AiError):
         ai.draft_senses("perro", "es-ES")
     assert len(gemini.calls) == 2

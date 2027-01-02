@@ -36,13 +36,13 @@ export default function PresetPicker({ chosen, onToggle, onBlank }: Props) {
     });
 
   return (
-    <div className="flex flex-col gap-4">
+    <div>
       <div className={GRID}>{tiles(BASIC_PRESETS)}</div>
       <details open={startOpen}>
         <summary className="min-h-11 cursor-pointer content-center">
           Fluent Forever 추천 조합과 직접 고르기
         </summary>
-        <div className={`mt-1 ${GRID}`}>
+        <div className={GRID}>
           {tiles(BOOK_PRESETS)}
           <button type="button" className={TILE} onClick={onBlank}>
             <span aria-hidden className="mb-1.5 flex items-center gap-1.5">
@@ -59,16 +59,18 @@ export default function PresetPicker({ chosen, onToggle, onBlank }: Props) {
   );
 }
 
-const GRID = "grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-2.5";
+/** 휴대폰에서는 고른 카드가 바로 아래에 보이게 한 줄로 놓고 옆으로 넘긴다. */
+const GRID =
+  "-mx-5 flex snap-x scroll-px-5 gap-2 overflow-x-auto px-5 py-1 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-4 sm:gap-2.5 sm:overflow-visible sm:px-0";
 const TILE =
-  "group flex min-w-0 cursor-pointer flex-col rounded-lg bg-slot p-2.5 text-left aria-pressed:bg-mist aria-pressed:text-ink";
+  "group flex w-40 shrink-0 cursor-pointer snap-start flex-col rounded-lg bg-slot p-2.5 text-left aria-pressed:bg-mist aria-pressed:text-ink sm:w-auto sm:min-w-0";
 
 function MiniSide({ parts }: { parts: Part[] }) {
   // 소리와 내 기억은 거의 모든 뒷면에 있어, 다른 조각이 있으면 뺀다.
   const main = parts.filter((part) => part !== "note" && part !== "audio");
   const shown = PARTS.filter((part) => (main.length ? main : parts).includes(part));
   return (
-    <span className="flex h-[58px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[5px] border border-line bg-sheet text-ink">
+    <span className="flex h-11 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[5px] border border-line bg-sheet text-ink sm:h-[58px]">
       {shown.length ? shown.map((part) => <PartIcon key={part} part={part} />) : <b>?</b>}
     </span>
   );

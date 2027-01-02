@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState } from "react";
 import type { Schemas } from "../api/client";
 import { answerOf, type Content, type Part, PART_NAMES, PARTS, type Sides } from "../sides";
 import { useLanguage } from "./CardFace";
@@ -11,6 +11,10 @@ const WRITTEN = {
   note: "personal_note",
 } as const;
 type Written = keyof typeof WRITTEN;
+
+/** 비워 두어도 되는 칸. 한국어 뜻이 있는 카드에는 원문 뜻이 없어도 된다. */
+const isExtra = (part: Part, { front, back }: Sides): part is Written =>
+  part === "note" || (part === "definition" && [...front, ...back].includes("meaning"));
 
 export type Fields = Record<(typeof WRITTEN)[Written], string> & SentenceValue;
 export type EditProps = {
@@ -29,6 +33,12 @@ type Props = EditProps & {
 /** 만들고 있는 카드 한 면. 그 자리를 눌러 바로 쓴다. */
 export default function FaceEditor({ side, sides, card, word, image, onEdit, onImage }: Props) {
   const lang = useLanguage();
+  const [opened, setOpened] = useState<Part[]>([]);
+  const open = (part: Part) => opened.includes(part) || setOpened([...opened, part]);
+  const parts = PARTS.filter((part) => sides[side].includes(part));
+  const isClosed = (part: Part): part is Written =>
+    isExtra(part, sides) && !opened.includes(part) && !card[WRITTEN[part]].trim();
+  const closed = parts.filter(isClosed);
 
   const piece = (part: Part) => {
     switch (part) {
@@ -71,6 +81,9 @@ export default function FaceEditor({ side, sides, card, word, image, onEdit, onI
             onEdit={onEdit}
             className={`${WRITE} ${part === "definition" ? "font-word" : ""}`}
             placeholder={`${PART_NAMES[part]} 쓰기`}
+            autoFocus={opened.includes(part)}
+            // 쓰던 글을 다 지워도 칸이 사라지지 않게 한다.
+            onFocus={() => open(part)}
           />
         );
       default: {
@@ -90,11 +103,35 @@ export default function FaceEditor({ side, sides, card, word, image, onEdit, onI
     }
   };
 
-  return PARTS.filter((part) => sides[side].includes(part)).map((part) => (
-    <div key={part} className="flex w-full min-w-0 flex-col items-center">
-      {piece(part)}
-    </div>
-  ));
+  return (
+    <>
+      {parts
+        .filter((part) => !isClosed(part))
+        .map((part) => (
+          <div
+            key={part}
+            className="flex w-full min-w-0 flex-col items-center in-data-changed:pop-in"
+          >
+            {piece(part)}
+          </div>
+        ))}
+      {closed.length > 0 && (
+        <div className="flex flex-wrap justify-center gap-x-2">
+          {closed.map((part) => (
+            <button
+              key={part}
+              type="button"
+              className="min-h-11 cursor-pointer px-2 text-sm text-muted"
+              onClick={() => open(part)}
+            >
+              <span aria-hidden>+ </span>
+              {PART_NAMES[part]}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
 }
 
 /** 어느 카드에도 놓이지 않아 카드 위에서 쓸 수 없는 내용. 접어 둔다. */
@@ -102,19 +139,17 @@ export function HiddenFields({
   cards,
   card,
   onEdit,
-  children,
-}: Omit<EditProps, "word"> & { cards: Sides[]; children?: ReactNode }) {
+}: Omit<EditProps, "word"> & { cards: Sides[] }) {
   const rest = (Object.keys(WRITTEN) as Written[]).filter(
     (part) => !cards.some(({ front, back }) => [...front, ...back].includes(part)),
   );
-  if (!rest.length && !children) return null;
+  if (!rest.length) return null;
   return (
     <details>
       <summary className="min-h-11 cursor-pointer content-center text-[15px] text-muted">
         카드에 안 보이는 내용
       </summary>
       <div className="flex flex-col gap-4 pt-1">
-        {children}
         {rest.map((part) => (
           <div key={part} className="flex flex-col gap-1.5">
             <span aria-hidden>{PART_NAMES[part]}</span>
@@ -131,7 +166,13 @@ function WrittenField({
   card,
   onEdit,
   ...rest
-}: Omit<EditProps, "word"> & { part: Written; className: string; placeholder?: string }) {
+}: Omit<EditProps, "word"> & {
+  part: Written;
+  className: string;
+  placeholder?: string;
+  autoFocus?: boolean;
+  onFocus?: () => void;
+}) {
   const lang = useLanguage();
   return (
     <textarea

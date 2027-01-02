@@ -24,6 +24,7 @@ test("응답이 끊긴 저장을 다시 해도 카드는 한 장이고, 카드�
   await candidate.click();
 
   await page.getByRole("button", { name: /^이미지 → 단어/ }).click();
+  await page.getByRole("button", { name: "뜻 (원문)" }).click();
   await page.getByLabel("뜻 (원문)").fill("Animale che miagola.");
   // 서버는 저장했지만 응답은 오지 않는다.
   await page.route(

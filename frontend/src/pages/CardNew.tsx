@@ -80,6 +80,9 @@ function CardForm({
   const [imageQuery, setImageQuery] = useState("");
   const [image, setImage] = useState<Schemas["ImageOut"] | null>(null);
   const [cards, setCards] = useState(() => lastSides().map(newCard));
+  const [first] = useState(() => cards.map(({ id }) => id)); // 나중에 더한 카드만 튀어나온다.
+  const added = useRef(""); // 방금 더해서 화면에 보여 줄 카드
+  const listRef = useRef<HTMLDivElement>(null);
   // 조각을 바꾸다 같은 조합이 되면 한 장만 만든다.
   const chosen = [...new Map(cards.map(({ sides }) => [sidesKey(sides), sides])).values()];
 
@@ -148,6 +151,13 @@ function CardForm({
     save.reset();
   }
 
+  /** 새 카드는 고른 곳에서 가까운 맨 위에 놓는다. */
+  function add(sides: Sides) {
+    const card = newCard(sides);
+    added.current = card.id;
+    change([card, ...cards]);
+  }
+
   function submit(e: FormEvent) {
     e.preventDefault();
     save.mutate();
@@ -161,30 +171,20 @@ function CardForm({
   );
 
   return (
-    <form onSubmit={submit}>
-      <section className="band -mt-5 pt-7 pb-6">
-        <h1 className="text-[30px] leading-tight font-bold tracking-tight sm:text-[34px]">
-          카드 만들기
-        </h1>
-        <p role="status" className="mb-4 text-[15px] text-on-accent-muted">
-          {done || "앞면과 뒷면의 조합을 고르세요. 고른 만큼 카드가 만들어집니다."}
+    <form onSubmit={submit} className="max-sm:-mb-9">
+      <section className="band -mt-5 pt-4 pb-2">
+        <h1 className="text-2xl font-bold tracking-tight">카드 만들기</h1>
+        <p role="status" className="text-[15px] text-on-accent-muted">
+          {done}
         </p>
-        <PresetPicker
-          chosen={chosen}
-          onToggle={(sides) => {
-            const rest = cards.filter((card) => sidesKey(card.sides) !== sidesKey(sides));
-            change(rest.length < cards.length ? rest : [...cards, newCard(sides)]);
-          }}
-          onBlank={() => change([...cards, newCard({ front: [], back: [] })])}
-        />
-      </section>
 
-      <div className="grid gap-x-8 gap-y-6 pt-6 sm:grid-cols-[2fr_3fr]">
-        <div className="flex min-w-0 flex-col gap-4 sm:sticky sm:top-4 sm:self-start">
-          <label className="flex flex-col gap-1.5">
-            단어
+        <div className="my-3 flex flex-col items-center gap-3 rounded-lg bg-sheet px-4 pb-3 text-center text-ink [&_:focus-visible]:outline-jade">
+          <label className="-mx-4 self-stretch text-[13px] text-muted">
+            <span className="block border-b-2 border-on-accent-muted py-1.5">단어</span>
             <input
-              className="field"
+              className="mt-3 w-[calc(100%-4rem)] border-b-2 border-sage-light pb-1 text-center font-word text-3xl font-bold text-ink outline-none focus:border-jade placeholder:font-sans placeholder:text-xl placeholder:font-normal placeholder:text-muted"
+              placeholder="여기에 단어 쓰기"
+              lang={lang}
               required
               autoFocus
               maxLength={100}
@@ -203,7 +203,7 @@ function CardForm({
           </label>
           <button
             type="button"
-            className="btn self-start"
+            className="btn"
             disabled={!word.trim() || draft.isPending}
             onClick={askDraft}
           >
@@ -234,10 +234,39 @@ function CardForm({
               )}
             </div>
           )}
+          <p role="status" className="text-sm text-muted empty:hidden">
+            {draft.isPending && "초안을 만드는 중…"}
+            {senses.length === 1 && "카드를 채웠습니다."}
+            {senses.length > 1 && "뜻을 고르면 카드가 채워집니다."}
+          </p>
+          {draft.isError && (
+            <p role="alert" className="text-sm text-wrong">
+              {draft.error.message} 카드에 직접 쓸 수 있습니다.
+            </p>
+          )}
+          {senses.length > 1 && (
+            <ul className="flex flex-col gap-2 self-stretch">
+              {senses.map((sense, i) => (
+                <li key={i} className="pop-in">
+                  <button
+                    type="button"
+                    className="btn w-full justify-start py-2 text-left [--press:0.96] aria-pressed:border-accent aria-pressed:bg-soft"
+                    aria-pressed={fields.definition_target === sense.definition_target}
+                    onClick={() => {
+                      apply(sense);
+                      reveal(listRef.current, "start");
+                    }}
+                  >
+                    {sense.part_of_speech} · {sense.meaning_ko} · {sense.definition_target}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {wordId && (
             <button
               type="button"
-              className={`${LINK} self-start`}
+              className={LINK}
               disabled={removeWord.isPending}
               onClick={() => {
                 if (confirm(`‘${word}’ 단어를 단어장에서 뺄까요?`)) removeWord.mutate();
@@ -251,104 +280,86 @@ function CardForm({
               {removeWord.error.message}
             </p>
           )}
-          <p role="status" className="text-sm text-muted">
-            {draft.isPending && "초안을 만드는 중…"}
-            {senses.length > 1 && "뜻을 고르면 카드가 채워집니다."}
-          </p>
-          {draft.isError && (
-            <p role="alert" className="text-sm text-wrong">
-              {draft.error.message} 카드에 직접 쓸 수 있습니다.
-            </p>
-          )}
-          {senses.length > 1 && (
-            <ul className="flex flex-col gap-2">
-              {senses.map((sense, i) => (
-                <li key={i}>
-                  <button
-                    type="button"
-                    className="btn w-full justify-start py-2 text-left aria-pressed:border-accent aria-pressed:text-accent"
-                    aria-pressed={fields.definition_target === sense.definition_target}
-                    onClick={() => apply(sense)}
-                  >
-                    {sense.part_of_speech} · {sense.meaning_ko} · {sense.definition_target}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
 
-        <div className="flex min-w-0 flex-col gap-5">
-          <div>
-            <h2 className="text-xl font-bold">만들어질 카드 {chosen.length}장</h2>
-            <p className="text-sm text-muted">
-              카드의 칸을 눌러 바로 쓰세요. 같은 내용은 한 번만 쓰면 됩니다.
-            </p>
-          </div>
-          <div className="flex flex-col gap-6">
-            {cards.map(({ id, sides }) => (
-              <SidesEditor
-                key={id}
-                sides={sides}
-                card={written}
-                word={word}
-                image={image}
-                imageQuery={imageQuery || word}
-                onEdit={edit}
-                onImage={setImage}
-                onChange={(next) =>
-                  change(cards.map((card) => (card.id === id ? { id, sides: next } : card)))
-                }
-              >
-                <button
-                  type="button"
-                  className={LINK}
-                  onClick={() => change([...cards, newCard(flip(sides))])}
-                >
-                  뒤집은 카드 추가
-                </button>
-                <button
-                  type="button"
-                  className={LINK}
-                  onClick={() => change(cards.filter((card) => card.id !== id))}
-                >
-                  빼기
-                </button>
-              </SidesEditor>
-            ))}
-          </div>
-          <HiddenFields cards={chosen} card={written} onEdit={edit}>
-            <label className="flex flex-col gap-1.5">
-              품사
-              <input
-                className="field"
-                maxLength={1000}
-                value={fields.part_of_speech}
-                onChange={(e) => edit({ part_of_speech: e.target.value })}
-              />
-            </label>
-          </HiddenFields>
-          {save.isError && (
-            <p role="alert" className="text-sm text-wrong">
-              {save.error.message}
-            </p>
-          )}
-          <p role="status" className="text-sm text-muted">
-            {save.isPending && "저장하고 음성을 만드는 중…"}
-            {savingImage && "이미지 저장이 끝나면 카드를 저장할 수 있습니다."}
-            {!cards.length && "카드 조합을 하나 이상 고르세요."}
-            {!chosen.every(isReady) && "직접 고른 카드의 앞면과 뒷면에 조각을 놓아 주세요."}
-          </p>
-          <button
-            className="btn btn-primary"
-            disabled={save.isPending || savingImage || !cards.length || !chosen.every(isReady)}
+        <PresetPicker
+          chosen={chosen}
+          onToggle={(sides) => {
+            const rest = cards.filter((card) => sidesKey(card.sides) !== sidesKey(sides));
+            if (rest.length < cards.length) change(rest);
+            else add(sides);
+          }}
+          onBlank={() => add({ front: [], back: [] })}
+        />
+      </section>
+
+      <div ref={listRef} className="flex scroll-mt-4 flex-col gap-6 pt-5">
+        {cards.map(({ id, sides }) => (
+          <div
+            key={id}
+            ref={(element) => {
+              if (!element || id !== added.current) return;
+              added.current = "";
+              reveal(element, "nearest");
+            }}
+            // 화면 아래에 고정한 저장 버튼에 가리지 않게 한다.
+            className={`scroll-mt-4 scroll-mb-40 ${first.includes(id) ? "" : "pop-in"}`}
           >
-            저장
-          </button>
-        </div>
+            <SidesEditor
+              sides={sides}
+              card={written}
+              word={word}
+              image={image}
+              imageQuery={imageQuery || word}
+              onEdit={edit}
+              onImage={setImage}
+              onChange={(next) =>
+                change(cards.map((card) => (card.id === id ? { id, sides: next } : card)))
+              }
+            >
+              <button type="button" className={LINK} onClick={() => add(flip(sides))}>
+                뒤집은 카드 추가
+              </button>
+              <button
+                type="button"
+                className={LINK}
+                onClick={() => change(cards.filter((card) => card.id !== id))}
+              >
+                빼기
+              </button>
+            </SidesEditor>
+          </div>
+        ))}
+        <HiddenFields cards={chosen} card={written} onEdit={edit} />
+      </div>
+
+      <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-5 -mx-5 mt-5 flex flex-col gap-2 border-t border-line bg-paper px-5 py-3 sm:bottom-0">
+        {save.isError && (
+          <p role="alert" className="text-sm text-wrong">
+            {save.error.message}
+          </p>
+        )}
+        <p role="status" className="text-sm text-muted empty:hidden">
+          {save.isPending && "저장하고 음성을 만드는 중…"}
+          {savingImage && "이미지 저장이 끝나면 카드를 저장할 수 있습니다."}
+          {!cards.length && "카드 조합을 하나 이상 고르세요."}
+          {!chosen.every(isReady) && "직접 고른 카드의 앞면과 뒷면에 조각을 놓아 주세요."}
+        </p>
+        <button
+          className="btn btn-primary"
+          disabled={save.isPending || savingImage || !cards.length || !chosen.every(isReady)}
+        >
+          카드 {chosen.length}장 저장
+        </button>
       </div>
     </form>
   );
+}
+
+/** 고른 결과가 화면 밖에 있으면 보이는 곳까지 옮긴다. */
+function reveal(element: HTMLElement | null, block: ScrollLogicalPosition) {
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  element?.scrollIntoView({ block, behavior: still ? "auto" : "smooth" });
 }
 
 const newCard = (sides: Sides) => ({ id: crypto.randomUUID(), sides });

@@ -102,7 +102,7 @@ export default function SentenceField({ part, blank, value, answer, word, onChan
                       <span className="sr-only">{text}</span>
                       <span
                         aria-hidden
-                        className="border-b-[3px] border-jade bg-soft px-3 py-0.5 font-sans text-[13px] font-normal text-muted"
+                        className="inline-block border-b-[3px] border-jade bg-soft px-3 font-sans text-[13px] leading-6 font-normal text-muted pop-in"
                       >
                         빈칸
                       </span>
@@ -135,6 +135,6 @@ export default function SentenceField({ part, blank, value, answer, word, onChan
   );
 }
 
-/** 카드 위에 바로 쓰는 칸. 쓴 만큼 늘어난다. */
+/** 카드 위에 바로 쓰는 칸. 종이의 줄처럼 밑줄만 긋고, 쓴 만큼 늘어난다. */
 export const WRITE =
-  "w-full resize-none rounded-md border border-dashed border-sage bg-transparent px-2 py-1.5 text-center text-base field-sizing-content placeholder:font-sans placeholder:font-normal placeholder:text-muted hover:bg-soft";
+  "w-full resize-none border-b-2 border-sage-light bg-transparent px-2 py-1.5 text-center text-base outline-none focus:border-jade field-sizing-content placeholder:font-sans placeholder:font-normal placeholder:text-muted hover:bg-soft";

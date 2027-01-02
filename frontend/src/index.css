@@ -19,6 +19,11 @@
   --color-sage-light: #c9dfd3;
   --color-correct: #2f7a6b;
   --color-wrong: #a6483a;
+  /* 살짝 지나쳤다가 돌아오는 용수철 */
+  --ease-spring: linear(
+    0, 0.121, 0.385, 0.675, 0.915, 1.074, 1.15, 1.161, 1.132, 1.086, 1.04, 1.004, 0.983,
+    0.974, 0.975, 0.981, 0.988, 0.995, 1.001, 1.003, 1.004, 1.004, 1.003, 1.002, 1
+  );
 }
 
 /* 기기가 다크 모드여도 같은 색으로 보인다. */
@@ -33,6 +38,51 @@
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-jade;
   }
+
+  /* 누르면 작아졌다가 튕기듯 돌아온다. */
+  button,
+  summary,
+  nav a {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  summary {
+    --press: 0.97;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    button,
+    summary,
+    nav a {
+      transition:
+        scale 0.62s var(--ease-spring),
+        background-color 0.2s,
+        color 0.2s;
+    }
+    :is(button, summary, nav a):active:not(:disabled) {
+      position: relative;
+      scale: var(--press, 0.92);
+      transition-duration: 0.08s;
+      /* 작아져도 눌리는 넓이는 그대로 둔다. 가장자리를 눌러도 눌린다. */
+      &::after {
+        content: "";
+        position: absolute;
+        inset: -5%;
+      }
+    }
+  }
+}
+
+/* 새로 놓은 것이 튀어나오듯 나타난다. */
+@utility pop-in {
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      scale 0.62s var(--ease-spring),
+      opacity 0.2s;
+    @starting-style {
+      scale: 0.8;
+      opacity: 0;
+    }
+  }
 }
 
 @utility btn {
@@ -41,6 +91,7 @@
 
 @utility btn-primary {
   @apply border-accent bg-accent text-on-accent;
+  --press: 0.96;
 }
 
 @utility field {

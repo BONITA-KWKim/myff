@@ -31,9 +31,10 @@ export default function SidesEditor({
 }: Props) {
   const [picking, setPicking] = useState(false); // 이미지를 고르는 창
   const empty = !sides.front.length && !sides.back.length;
+  const [changed, setChanged] = useState(false); // 처음부터 있던 조각은 튀어나오지 않는다.
   const [startOpen] = useState(empty); // 첫 조각을 놓아도 목록이 접히지 않게 처음 값만 쓴다.
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2" data-changed={changed || undefined}>
       <div className="flex flex-wrap items-center justify-between gap-x-3">
         <h3 className="font-bold">{empty ? "직접 고르기" : sidesName(sides)}</h3>
         <div className="flex gap-3 text-[15px]">{children}</div>
@@ -97,7 +98,10 @@ export default function SidesEditor({
                   type="button"
                   aria-pressed={sides[side].includes(part)}
                   className="min-h-11 cursor-pointer rounded-full border border-line px-3 text-sm text-muted aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent"
-                  onClick={() => onChange(togglePart(sides, side, part))}
+                  onClick={() => {
+                    setChanged(true);
+                    onChange(togglePart(sides, side, part));
+                  }}
                 >
                   {PART_NAMES[part]}
                 </button>

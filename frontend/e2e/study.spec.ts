@@ -13,9 +13,15 @@ test("언어를 고르고, 카드를 만들고, 복습하면 다음 복습일이
   const button = (name: string | RegExp) => page.getByRole("button", { name });
   await page.goto(`/cards/new?word=${word}`);
   await expect(page.getByLabel("단어", { exact: true })).toHaveValue(word);
+  // 저장 버튼은 내려가지 않아도 보이고, 비워도 되는 칸은 접혀 있다.
+  await expect(button("카드 2장 저장")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByLabel("내 기억")).toHaveCount(0);
+  await button("뜻 (원문)").click();
+  await expect(page.getByLabel("뜻 (원문)")).toBeFocused();
   await page.getByLabel("뜻 (원문)").fill("Animal que ladra y vive con personas.");
   await page.getByLabel("뜻 (한국어)").fill("개");
   // 두 카드에 함께 있는 내용은 한 곳에만 쓰면 된다.
+  await button("내 기억").first().click();
   await page.getByLabel("내 기억").first().fill("할머니 댁 흰둥이");
   await expect(page.getByLabel("내 기억").last()).toHaveValue("할머니 댁 흰둥이");
 
@@ -24,10 +30,13 @@ test("언어를 고르고, 카드를 만들고, 복습하면 다음 복습일이
   await expect(page.getByText("2번째 카드: 앞면에 보여 줄 내용이 없습니다.")).toBeVisible();
 
   // 빈칸 카드: 앞면은 배우는 단어를, 뒷면은 다른 낱말을 가린다.
+  // 새로 고른 카드는 맨 위에, 화면 안에 나온다.
+  await button(/^빈칸 → 다른 빈칸/).click();
+  await expect(page.getByRole("heading", { level: 3 }).first()).toHaveText("빈칸 → 다른 빈칸");
+  await expect(page.getByRole("region", { name: "앞면" }).first()).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText(/2번째 카드/)).toBeHidden();
   await button(/^단어 → 뜻/).click();
   await button(/^이미지 → 단어/).click();
-  await expect(page.getByText(/2번째 카드/)).toBeHidden();
-  await button(/^빈칸 → 다른 빈칸/).click();
   await page.getByLabel("예문").first().fill(`Mi ${word} ladra mucho.`);
   await page.keyboard.press("Enter");
   const blank = (side: string, name: string) =>
